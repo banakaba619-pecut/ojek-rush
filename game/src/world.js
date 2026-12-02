@@ -67,17 +67,22 @@ export function createWorld(random) {
   for (let i = 0; i < POOL.popups; i += 1) {
     popups.push({ active: false, x: 0, y: 0, text: '', life: 0, color: '#fff' });
   }
+  // Tyre marks left on the asphalt by hard steering and near-misses.
+  const skidmarks = [];
+  for (let i = 0; i < POOL.skidmarks; i += 1) {
+    skidmarks.push({ active: false, x: 0, y: 0, len: 0, alpha: 0, tilt: 0 });
+  }
   const scenery = [];
   for (let i = 0; i < POOL.scenery; i += 1) {
     scenery.push({ side: -1, y: 0, height: 100, kind: 'building', seed: 0, text: '', windows: [] });
   }
 
   const state = {
-    player, traffic, coins, powerups, particles, popups, scenery,
+    player, traffic, coins, powerups, particles, popups, scenery, skidmarks,
     score: 0, lives: LIVES, wave: 1, elapsed: 0, distance: 0,
     coinsCollected: 0, nearMisses: 0, bestCombo: 0, combo: 0, comboTimer: 0,
     fuel: FUEL.max, roadSpeed: 300, phase: 0, phaseBlend: 0,
-    trafficTimer: 0, coinTimer: 0, powerupTimer: 0, fuelTimer: 0, exhaustTimer: 0,
+    trafficTimer: 0, coinTimer: 0, powerupTimer: 0, fuelTimer: 0, exhaustTimer: 0, skidTimer: 0,
     shake: 0, overReason: '', multiplier: 1,
     banner: '', bannerSub: '', bannerTimer: 0, convoyActive: false, convoyTimer: 0,
   };
@@ -87,12 +92,21 @@ export function createWorld(random) {
     return null;
   }
 
-  function spawnParticle(x, y, vx, vy, life, size, color, gravity = 0) {
+  function spawnParticle(x, y, vx, vy, life, size, color, gravity = 0, round = false) {
     const p = free(particles);
     if (!p) return;
     p.active = true;
     p.x = x; p.y = y; p.vx = vx; p.vy = vy;
     p.life = life; p.maxLife = life; p.size = size; p.color = color; p.gravity = gravity;
+    p.round = round;
+  }
+
+  /** A tyre mark on the asphalt: a pair (one per wheel) is spawned by the caller. */
+  function spawnSkid(x, y, len, tilt) {
+    const s = free(skidmarks);
+    if (!s) return;
+    s.active = true;
+    s.x = x; s.y = y; s.len = len; s.alpha = 0.5; s.tilt = tilt;
   }
 
   function burst(x, y, count, colors, speed, life, size) {
@@ -130,7 +144,9 @@ export function createWorld(random) {
   }
 
   function spawnSceneryItem(item, y) {
-    item.y = y;
+    // `y` is the BOTTOM edge the new item stacks above: the height is picked
+    // inside, so the item's top is derived from it — items on one side can
+    // never overlap in y, whatever kind they respawn as.
     item.side = chance(random, 0.5) ? -1 : 1;
     const roll = random();
     if (roll < 0.5) {
@@ -169,13 +185,27 @@ export function createWorld(random) {
       item.seed = Math.floor(random() * 1e9);
       item.windows = [];
       item.text = pick(random, BILLBOARDS);
-    } else if (roll < 0.97) {
+    } else if (roll < 0.95) {
       // Street-food stall with a striped awning.
       item.kind = 'warung';
       item.height = 110;
       item.seed = Math.floor(random() * 1e9);
       item.windows = [];
       item.text = pick(random, WARUNG_TEXTS);
+    } else if (roll < 0.97) {
+      // Bus-stop shelter: a Jakarta sidewalk fixture.
+      item.kind = 'halte';
+      item.height = 120;
+      item.seed = Math.floor(random() * 1e9);
+      item.windows = [];
+      item.text = '';
+    } else if (roll < 0.99) {
+      // Traffic sign on a pole (parking or turn arrow).
+      item.kind = 'sign';
+      item.height = 96;
+      item.seed = Math.floor(random() * 1e9);
+      item.windows = [];
+      item.text = '';
     } else {
       // A parked motorbike by the curb.
       item.kind = 'parked';
@@ -184,6 +214,7 @@ export function createWorld(random) {
       item.windows = [];
       item.text = '';
     }
+    item.y = y - item.height;
   }
 
   function spawnTrafficRow() {
@@ -213,7 +244,13 @@ export function createWorld(random) {
       item.height = spec.height;
       item.baseX = lane - spec.width / 2 + range(random, -14, 14);
       item.x = item.baseX;
-      item.y = -spec.height - range(random, 0, 300);
+      // Keep this lane's column clear: never spawn on top of a vehicle already
+      // entering in this lane — wide neighbours in one lane must not merge.
+      let topY = Infinity;
+      for (const other of traffic) {
+        if (other.active && Math.abs(other.baseX - lane) < 60 && other.y < topY) topY = other.y;
+      }
+      item.y = topY < 0 ? topY - spec.height - 30 : -spec.height - range(random, 0, 300);
       item.speed = spec.ownSpeed + range(random, -14, 14);
       item.wobble = kind === KIND_BAJAJ ? range(random, 10, 18) : 0;
       item.color = kind === KIND_CAR ? pick(random, CAR_COLORS)
@@ -263,6 +300,7 @@ export function createWorld(random) {
     for (const item of powerups) item.active = false;
     for (const p of particles) p.active = false;
     for (const p of popups) p.active = false;
+    for (const s of skidmarks) s.active = false;
     let y = -40;
     for (const item of scenery) {
       spawnSceneryItem(item, y);
@@ -288,6 +326,7 @@ export function createWorld(random) {
     state.powerupTimer = 9;
     state.fuelTimer = 7;
     state.exhaustTimer = 0;
+    state.skidTimer = 0;
     state.shake = 0;
     state.overReason = '';
     state.banner = '';
@@ -370,14 +409,20 @@ export function createWorld(random) {
     }
     if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 2.2);
 
-    // Exhaust puffs from the bike.
+    // Hard steering at speed leaves tyre marks on the asphalt.
+    state.skidTimer -= dt;
+    if (state.skidTimer <= 0 && Math.abs(player.tilt) > 0.16 && state.roadSpeed > 340 && !harmless) {
+      state.skidTimer = 0.12;
+      spawnSkid(player.x + 10, player.y + player.height - 6, 26, player.tilt);
+      spawnSkid(player.x + player.width - 10, player.y + player.height - 6, 26, player.tilt);
+    }
     state.exhaustTimer -= dt;
     if (state.exhaustTimer <= 0 && !harmless) {
       state.exhaustTimer = 0.09;
       spawnParticle(
         player.x + player.width / 2 + range(random, -4, 4), player.y + player.height - 4,
         range(random, -12, 12), range(random, 60, 110), range(random, 0.3, 0.55),
-        range(random, 3, 6), 'rgba(170,170,180,0.45)',
+        range(random, 3, 6), 'rgba(170,170,180,0.45)', 0, true,
       );
     }
     // Nitro speed lines — and at high waves the road itself streaks past.
@@ -416,7 +461,7 @@ export function createWorld(random) {
       item.y += state.roadSpeed * dt;
       if (item.y > FIELD.height + 40) {
         const top = scenery.reduce((min, s) => Math.min(min, s.y), 0);
-        spawnSceneryItem(item, top - item.height - range(random, 8, 42));
+        spawnSceneryItem(item, top - range(random, 8, 42));
       }
     }
 
@@ -425,6 +470,22 @@ export function createWorld(random) {
       if (!item.active) continue;
       item.y += (state.roadSpeed - item.speed) * dt;
       if (item.wobble > 0) item.x = item.baseX + Math.sin(state.elapsed * 5 + item.y * 0.01) * item.wobble;
+      // Same-lane following: a faster vehicle never drives through a slower one
+      // ahead of it — it tucks in behind instead (no merged silhouettes).
+      let leaderY = Infinity;
+      for (const other of traffic) {
+        if (other === item || !other.active) continue;
+        if (Math.abs(other.baseX - item.baseX) < 60 && other.y > item.y && other.y < leaderY) leaderY = other.y;
+      }
+      if (leaderY !== Infinity) item.y = Math.min(item.y, leaderY - item.height - 24);
+      // Heavy vehicles puff exhaust from the tailpipe.
+      if ((item.kind === KIND_TRUCK || item.kind === KIND_BUS) && chance(random, 0.015) && item.y > -20 && item.y < FIELD.height) {
+        spawnParticle(
+          item.x + item.width / 2 + range(random, -8, 8), item.y - 2,
+          range(random, -6, 6), range(random, 40, 90), range(random, 0.5, 0.9),
+          range(random, 4, 7), 'rgba(150,150,160,0.35)', 0, true,
+        );
+      }
       if (item.y > FIELD.height + 40) {
         item.active = false;
         if (!harmless && !item.counted) state.score += 2;
@@ -441,6 +502,9 @@ export function createWorld(random) {
           state.nearMisses += 1;
           bumpCombo();
           addScore(NEAR_MISS.points, player.x + player.width / 2, player.y - 14, 'NYARIS!');
+          // The swerve leaves tyre marks behind the bike.
+          spawnSkid(player.x + 10, player.y + player.height, 20, 0.12);
+          spawnSkid(player.x + player.width - 10, player.y + player.height, 20, 0.12);
           events |= EVENT_NEAR;
         }
       }
@@ -462,7 +526,14 @@ export function createWorld(random) {
         events |= EVENT_SHIELD;
         continue;
       }
-      burst(player.x + player.width / 2, player.y + player.height / 2, 26, ['#ff5a1f', '#ffb020', '#e5484d', '#888888'], 380, 0.9, 6);
+      burst(player.x + player.width / 2, player.y + player.height / 2, 34, ['#ff5a1f', '#ffb020', '#e5484d', '#888888'], 380, 0.9, 6);
+      for (let i = 0; i < 6; i += 1) {
+        spawnParticle(
+          player.x + player.width / 2 + range(random, -20, 20), player.y + player.height / 2 + range(random, -20, 20),
+          range(random, -30, 30), range(random, -60, -10), range(random, 0.6, 1.1),
+          range(random, 8, 14), 'rgba(120,120,130,0.5)', -40, true,
+        );
+      }
       state.lives -= 1;
       player.invulnerable = PLAYER.invulnerable;
       state.combo = 0;
@@ -531,6 +602,14 @@ export function createWorld(random) {
         popup(player.x + player.width / 2, player.y - 14, spec.label, '#38d6ff');
         events |= EVENT_POWER;
       }
+    }
+
+    // Skid marks scroll with the road and fade.
+    for (const s of skidmarks) {
+      if (!s.active) continue;
+      s.y += state.roadSpeed * dt;
+      s.alpha -= dt / 2.2;
+      if (s.alpha <= 0 || s.y > FIELD.height + 40) s.active = false;
     }
 
     // Particles.

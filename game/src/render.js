@@ -89,6 +89,75 @@ export function createRenderer(canvas) {
     context.closePath();
   }
 
+  /** A wheel with a hub and a highlight — never a flat black bar. */
+  function drawWheel(wx, wy, ww = 8, wh = 22) {
+    context.fillStyle = '#10141c';
+    roundRect(wx, wy, ww, wh, 3);
+    context.fill();
+    context.fillStyle = '#4a5568';
+    context.fillRect(wx + 2, wy + wh / 2 - 4, ww - 4, 8);
+    context.fillStyle = 'rgba(255,255,255,0.5)';
+    context.fillRect(wx + 3, wy + wh / 2 - 1, ww - 6, 2);
+  }
+
+  /** A diagonal glare streak across a windshield. */
+  function drawGlare(wx, wy, ww, hh) {
+    context.strokeStyle = 'rgba(255,255,255,0.32)';
+    context.lineWidth = 4;
+    context.beginPath();
+    context.moveTo(wx + 6, wy + hh - 5);
+    context.lineTo(wx + ww - 6, wy + 5);
+    context.stroke();
+  }
+
+  /** The soft shadow a vehicle throws on the asphalt. */
+  function drawVehicleShadow(x, y, w) {
+    context.fillStyle = 'rgba(0,0,0,0.28)';
+    context.beginPath();
+    context.ellipse(x + w / 2, y + 6, w / 2, 7, 0, 0, Math.PI * 2);
+    context.fill();
+  }
+
+  /** Side mirrors near the front windshield. */
+  function drawMirrors(x, y, w, h) {
+    context.fillStyle = '#10141c';
+    context.fillRect(x - 5, y + h - 54, 6, 10);
+    context.fillRect(x + w - 1, y + h - 54, 6, 10);
+  }
+
+  /** Front (bottom edge) headlights, rear (top edge) taillights, and the night beam. */
+  function drawLights(x, y, w, h, night) {
+    context.fillStyle = night ? '#fff3b0' : '#ffd66a';
+    context.fillRect(x + 10, y + h - 6, 16, 6);
+    context.fillRect(x + w - 26, y + h - 6, 16, 6);
+    context.fillStyle = night ? '#ff6b6b' : '#e5484d';
+    context.fillRect(x + 10, y, 16, 6);
+    context.fillRect(x + w - 26, y, 16, 6);
+    if (night) {
+      context.fillStyle = 'rgba(255,240,180,0.13)';
+      context.beginPath();
+      context.moveTo(x + 14, y + h);
+      context.lineTo(x + w - 14, y + h);
+      context.lineTo(x + w + 26, y + h + 150);
+      context.lineTo(x - 26, y + h + 150);
+      context.closePath();
+      context.fill();
+      context.fillStyle = '#fff7c4';
+      context.beginPath();
+      context.arc(x + 18, y + h - 3, 4, 0, Math.PI * 2);
+      context.arc(x + w - 18, y + h - 3, 4, 0, Math.PI * 2);
+      context.fill();
+    }
+  }
+
+  /** A small front number plate. */
+  function drawPlate(x, y, w, h) {
+    context.fillStyle = '#f2f2f2';
+    context.fillRect(x + w / 2 - 14, y + h - 5, 28, 5);
+    context.fillStyle = '#2b6cb0';
+    context.fillRect(x + w / 2 - 14, y + h - 5, 5, 5);
+  }
+
   function drawSky(state, pal, now) {
     const gradient = context.createLinearGradient(0, 0, 0, FIELD.height);
     gradient.addColorStop(0, pal.skyTop);
@@ -155,7 +224,7 @@ export function createRenderer(canvas) {
         context.fillRect(x, item.y, width, item.height);
         context.fillStyle = 'rgba(0,0,0,0.25)';
         context.fillRect(x, item.y, width, 10);
-        // Rooftop details: a water tank on some, an antenna on others.
+        // Rooftop details: a water tank on some, an antenna on others, an AC box on more.
         if (item.seed % 4 === 0) {
           context.fillStyle = 'rgba(0,0,0,0.35)';
           context.fillRect(x + width / 2 - 14, item.y - 16, 28, 16);
@@ -171,18 +240,34 @@ export function createRenderer(canvas) {
           context.arc(x + width / 2, item.y - 24, 4, 0, Math.PI * 2);
           context.fill();
         }
+        if (item.seed % 3 === 0) {
+          context.fillStyle = '#9aa3ad';
+          context.fillRect(x + width - 32, item.y - 8, 18, 8);
+        }
         for (let r = 0; r < rows; r += 1) {
           for (let c = 0; c < cols; c += 1) {
             const lit = item.windows[r * cols + c];
             const wx = x + 14 + c * ((width - 28) / cols);
             const wy = item.y + 20 + r * 34;
             const litNow = phase === 2 ? lit : lit && (item.seed + r * 7 + c) % 4 === 0;
+            // Window frame, then the pane.
+            context.fillStyle = 'rgba(0,0,0,0.4)';
+            context.fillRect(wx - 1, wy - 1, (width - 28) / cols - 6, 20);
             context.fillStyle = litNow ? pal.windowLit : 'rgba(20,26,40,0.55)';
             context.fillRect(wx, wy, (width - 28) / cols - 8, 18);
+            // An AC box under some windows.
+            if ((item.seed + r * 13 + c) % 6 === 0) {
+              context.fillStyle = '#9aa3ad';
+              context.fillRect(wx + 2, wy + 20, 10, 6);
+            }
           }
         }
       } else if (item.kind === 'tree') {
         const x = left ? 300 : 980;
+        context.fillStyle = 'rgba(0,0,0,0.18)';
+        context.beginPath();
+        context.ellipse(x, item.y + item.height, 30, 8, 0, 0, Math.PI * 2);
+        context.fill();
         context.fillStyle = '#6b4a2f';
         context.fillRect(x - 4, item.y + 34, 8, item.height - 34);
         context.fillStyle = '#3f7d3a';
@@ -198,14 +283,18 @@ export function createRenderer(canvas) {
         context.fillRect(x - 3, item.y, left ? 34 : -28, 5);
         const glow = pal.lampGlow;
         if (glow > 0) {
-          context.fillStyle = `rgba(255,214,106,${(0.25 * glow).toFixed(2)})`;
+          // A soft radial halo around the bulb, and a stronger pool on the ground.
+          const bulbX = left ? x + 30 : x - 30;
+          const grad = context.createRadialGradient(bulbX, item.y + 8, 4, bulbX, item.y + 8, 44);
+          grad.addColorStop(0, `rgba(255,214,106,${(0.4 * glow).toFixed(2)})`);
+          grad.addColorStop(1, 'rgba(255,214,106,0)');
+          context.fillStyle = grad;
           context.beginPath();
-          context.arc(left ? x + 30 : x - 30, item.y + 8, 26, 0, Math.PI * 2);
+          context.arc(bulbX, item.y + 8, 44, 0, Math.PI * 2);
           context.fill();
-          // A pool of lamplight on the road edge at night.
-          context.fillStyle = 'rgba(255,214,106,0.08)';
+          context.fillStyle = 'rgba(255,214,106,0.13)';
           context.beginPath();
-          context.ellipse(left ? x + 30 : x - 30, item.y + 108, 64, 22, 0, 0, Math.PI * 2);
+          context.ellipse(bulbX, item.y + 108, 76, 26, 0, 0, Math.PI * 2);
           context.fill();
         }
         context.fillStyle = '#ffd66a';
@@ -214,6 +303,8 @@ export function createRenderer(canvas) {
         context.fill();
       } else if (item.kind === 'billboard') {
         const x = left ? 40 : FIELD.width - 40 - 260;
+        const boardColors = ['#f4f1de', '#ffe9a8', '#d6ecff', '#ffd9d9'];
+        const board = boardColors[item.seed % 4];
         if (phase === 2) {
           // Neon halo around the board at night.
           context.fillStyle = 'rgba(255,220,120,0.14)';
@@ -222,14 +313,23 @@ export function createRenderer(canvas) {
         }
         context.fillStyle = '#2c2f38';
         context.fillRect(x + 120, item.y + 60, 10, 70);
-        context.fillStyle = '#f4f1de';
+        context.fillStyle = board;
         roundRect(x, item.y, 260, 62, 8);
         context.fill();
+        // A small logo dot at the left of the text.
+        context.fillStyle = item.seed % 4 === 0 ? '#e5484d' : item.seed % 4 === 1 ? '#2e9e6b' : item.seed % 4 === 2 ? '#f2b705' : '#4a90d9';
+        context.beginPath();
+        context.arc(x + 26, item.y + 31, 12, 0, Math.PI * 2);
+        context.fill();
         context.fillStyle = '#1c2433';
-        text(item.text, x + 130, item.y + 40, 24, '#1c2433', 'center');
+        text(item.text, x + 140, item.y + 40, 22, '#1c2433', 'center');
       } else if (item.kind === 'palm') {
         // Palm tree: a Jakarta sidewalk signature.
         const x = left ? 300 : 980;
+        context.fillStyle = 'rgba(0,0,0,0.18)';
+        context.beginPath();
+        context.ellipse(x, item.y + item.height, 26, 7, 0, 0, Math.PI * 2);
+        context.fill();
         context.strokeStyle = '#6b4a2f';
         context.lineWidth = 7;
         context.beginPath();
@@ -274,6 +374,55 @@ export function createRenderer(canvas) {
         context.textAlign = 'center';
         context.textBaseline = 'middle';
         context.fillText(item.text, x + 75, item.y + 83);
+        // Jars and snacks on the counter, and a warm lamp under the awning.
+        const jarColors = ['#e5484d', '#7ec850', '#ffd94d'];
+        for (let j = 0; j < 3; j += 1) {
+          context.fillStyle = jarColors[(item.seed + j) % 3];
+          context.fillRect(x + 22 + j * 34, item.y + 58, 16, 10);
+        }
+        context.fillStyle = `rgba(255,214,106,${(0.35 + 0.65 * pal.lampGlow).toFixed(2)})`;
+        context.beginPath();
+        context.arc(x + 120, item.y + 52, 4, 0, Math.PI * 2);
+        context.fill();
+      } else if (item.kind === 'halte') {
+        // Bus-stop shelter: roof, posts, bench and a HALTE sign.
+        const x = left ? 36 : FIELD.width - 36 - 150;
+        context.fillStyle = '#2c2f38';
+        context.fillRect(x, item.y + 8, 150, 10);
+        context.fillRect(x + 8, item.y + 18, 6, 92);
+        context.fillRect(x + 136, item.y + 18, 6, 92);
+        context.fillStyle = '#3a6ea5';
+        context.fillRect(x, item.y + 2, 150, 6);
+        context.fillStyle = '#8a5a2b';
+        context.fillRect(x + 16, item.y + 72, 118, 10);
+        context.fillRect(x + 20, item.y + 82, 6, 28);
+        context.fillRect(x + 124, item.y + 82, 6, 28);
+        context.fillStyle = '#f4f1de';
+        context.fillRect(x + 48, item.y + 24, 54, 22);
+        context.fillStyle = '#1c2433';
+        context.font = `700 13px ${FONT}`;
+        context.textAlign = 'center';
+        context.textBaseline = 'middle';
+        context.fillText('HALTE', x + 75, item.y + 35);
+      } else if (item.kind === 'sign') {
+        // Traffic sign on a pole: parking P or a turn arrow.
+        const x = left ? 306 : 974;
+        context.fillStyle = '#6b7280';
+        context.fillRect(x - 3, item.y + 24, 6, 72);
+        context.fillStyle = '#f4f1de';
+        context.beginPath();
+        context.arc(x, item.y + 16, 15, 0, Math.PI * 2);
+        context.fill();
+        context.strokeStyle = '#e5484d';
+        context.lineWidth = 4;
+        context.beginPath();
+        context.arc(x, item.y + 16, 15, 0, Math.PI * 2);
+        context.stroke();
+        context.fillStyle = '#1c2433';
+        context.font = `700 16px ${FONT}`;
+        context.textAlign = 'center';
+        context.textBaseline = 'middle';
+        context.fillText(item.seed % 2 === 0 ? 'P' : '→', x, item.y + 17);
       } else if (item.kind === 'parked') {
         // A parked motorbike by the curb.
         const x = left ? 296 : 984;
@@ -307,16 +456,81 @@ export function createRenderer(canvas) {
     // Asphalt.
     context.fillStyle = pal.road;
     context.fillRect(ROAD.left, 0, ROAD.right - ROAD.left, FIELD.height);
+    // Fine asphalt speckle, seeded so it is stable frame to frame.
+    const speckleOff = state.distance % 720;
+    context.fillStyle = 'rgba(0,0,0,0.10)';
+    for (let i = 0; i < 90; i += 1) {
+      const sx = ROAD.left + 12 + ((i * 97) % (ROAD.right - ROAD.left - 24));
+      context.fillRect(sx, (i * 173 + speckleOff) % 720, 2, 2);
+    }
+    context.fillStyle = 'rgba(255,255,255,0.05)';
+    for (let i = 0; i < 40; i += 1) {
+      const sx = ROAD.left + 20 + ((i * 131) % (ROAD.right - ROAD.left - 40));
+      context.fillRect(sx, (i * 227 + speckleOff) % 720, 2, 2);
+    }
+    // Patched asphalt: slightly darker rectangles, scrolling with the road.
+    const patchOff = state.distance % 1500;
+    context.fillStyle = 'rgba(0,0,0,0.07)';
+    for (let i = 0; i < 3; i += 1) {
+      const py = (i * 613 + patchOff) % 1500;
+      if (py < FIELD.height) context.fillRect(ROAD.left + 46 + i * 130, py, 170, 86);
+    }
+    // Oil stains.
+    const stainOff = state.distance % 720;
+    context.fillStyle = 'rgba(8,10,14,0.13)';
+    for (let i = 0; i < 5; i += 1) {
+      const sx = ROAD.left + 70 + ((i * 211) % (ROAD.right - ROAD.left - 140));
+      const sy = (i * 389 + stainOff) % 720;
+      context.beginPath();
+      context.ellipse(sx, sy, 26, 9, 0, 0, Math.PI * 2);
+      context.fill();
+    }
     // Edge lines.
     context.fillStyle = pal.roadEdge;
     context.fillRect(ROAD.left + 6, 0, 5, FIELD.height);
     context.fillRect(ROAD.right - 11, 0, 5, FIELD.height);
-    // Dashed lane lines, scrolling with the road.
+    // Dashed lane lines, scrolling with the road — worn unevenly, like real paint.
     const offset = state.distance % 64;
     context.fillStyle = pal.dash;
+    let dashIndex = 0;
     for (const lx of [540, 740]) {
       for (let y = -64 + offset; y < FIELD.height; y += 64) {
-        context.fillRect(lx - 3, y, 6, 34);
+        const wear = ((dashIndex * 37) % 10) / 10;
+        context.globalAlpha = 0.55 + wear * 0.45;
+        context.fillRect(lx - 3, y, 6, wear > 0.8 ? 26 : 34);
+        dashIndex += 1;
+      }
+    }
+    context.globalAlpha = 1;
+    // A manhole cover, one per 1800 px of road, alternating lanes.
+    const manOff = state.distance % 1800;
+    if (manOff < FIELD.height) {
+      const manX = ROAD.lanes[Math.floor(state.distance / 1800) % 3];
+      context.fillStyle = 'rgba(10,12,16,0.5)';
+      context.beginPath();
+      context.arc(manX, manOff, 16, 0, Math.PI * 2);
+      context.fill();
+      context.strokeStyle = 'rgba(255,255,255,0.14)';
+      context.lineWidth = 2;
+      context.beginPath();
+      context.arc(manX, manOff, 16, 0, Math.PI * 2);
+      context.stroke();
+      context.beginPath();
+      context.arc(manX, manOff, 9, 0, Math.PI * 2);
+      context.stroke();
+    }
+    // Night puddles: dark water that catches the light.
+    if (phase === 2) {
+      const puddleOff = state.distance % 720;
+      for (let i = 0; i < 4; i += 1) {
+        const px = ROAD.left + 90 + ((i * 157) % (ROAD.right - ROAD.left - 180));
+        const py = (i * 311 + puddleOff) % 720;
+        context.fillStyle = 'rgba(120,160,220,0.16)';
+        context.beginPath();
+        context.ellipse(px, py, 34, 9, 0, 0, Math.PI * 2);
+        context.fill();
+        context.fillStyle = 'rgba(255,240,180,0.22)';
+        context.fillRect(px - 20, py - 1, 40, 2);
       }
     }
     // Zebra crossings, one every 1500 px of road travelled.
@@ -369,6 +583,18 @@ export function createRenderer(canvas) {
     context.textAlign = 'center';
     context.textBaseline = 'middle';
     context.fillText('Rp', 0, 1);
+    // A twinkle when the coin faces the viewer.
+    const tw = Math.abs(Math.sin(coin.spin * 2));
+    if (tw > 0.55) {
+      context.strokeStyle = `rgba(255,255,255,${(tw * 0.9).toFixed(2)})`;
+      context.lineWidth = 2;
+      context.beginPath();
+      context.moveTo(-8, 0);
+      context.lineTo(8, 0);
+      context.moveTo(0, -8);
+      context.lineTo(0, 8);
+      context.stroke();
+    }
     context.restore();
   }
 
@@ -436,139 +662,175 @@ export function createRenderer(canvas) {
     const night = phase === 2;
     context.save();
     if (item.kind === 'car') {
+      drawVehicleShadow(x, y + h, w);
       roundRect(x, y, w, h, 12);
       context.fillStyle = item.color;
       context.fill();
+      // Roof panel, a shade lighter than the body.
+      context.fillStyle = 'rgba(255,255,255,0.14)';
+      roundRect(x + 8, y + 52, w - 16, 34, 8);
+      context.fill();
+      // Windshields with a glare streak.
       context.fillStyle = 'rgba(20,28,44,0.85)';
       roundRect(x + 10, y + 26, w - 20, 26, 6);
       context.fill();
+      drawGlare(x + 10, y + 26, w - 20, 26);
       roundRect(x + 10, y + h - 58, w - 20, 24, 6);
       context.fill();
-      context.fillStyle = '#14181f';
-      context.fillRect(x - 3, y + 18, 8, 22);
-      context.fillRect(x + w - 5, y + 18, 8, 22);
-      context.fillRect(x - 3, y + h - 40, 8, 22);
-      context.fillRect(x + w - 5, y + h - 40, 8, 22);
-      context.fillStyle = '#ffd66a';
-      context.fillRect(x + 10, y + h - 6, 16, 6);
-      context.fillRect(x + w - 26, y + h - 6, 16, 6);
-      context.fillStyle = '#e5484d';
-      context.fillRect(x + 10, y, 16, 6);
-      context.fillRect(x + w - 26, y, 16, 6);
-      if (night) {
-        context.fillStyle = 'rgba(255,240,180,0.13)';
-        context.beginPath();
-        context.moveTo(x + 14, y + h);
-        context.lineTo(x + w - 14, y + h);
-        context.lineTo(x + w + 26, y + h + 150);
-        context.lineTo(x - 26, y + h + 150);
-        context.closePath();
-        context.fill();
-      }
+      drawGlare(x + 10, y + h - 58, w - 20, 24);
+      drawMirrors(x, y, w, h);
+      drawWheel(x - 3, y + 18);
+      drawWheel(x + w - 5, y + 18);
+      drawWheel(x - 3, y + h - 40);
+      drawWheel(x + w - 5, y + h - 40);
+      drawLights(x, y, w, h, night);
+      drawPlate(x, y, w, h);
     } else if (item.kind === 'bajaj') {
+      drawVehicleShadow(x, y + h, w);
+      // A wobbling bajaj leans a little into its weave.
+      context.save();
+      context.translate(x + w / 2, y + h / 2);
+      context.rotate(Math.sin(now * 5 + y * 0.02) * 0.05);
+      context.translate(-(x + w / 2), -(y + h / 2));
       roundRect(x, y, w, h, 10);
       context.fillStyle = item.color;
       context.fill();
-      context.fillStyle = 'rgba(20,28,44,0.8)';
+      // Black canopy with a highlight arc.
+      context.fillStyle = 'rgba(20,28,44,0.85)';
       context.beginPath();
       context.arc(x + w / 2, y + 30, 18, Math.PI, 0);
       context.fill();
-      context.fillStyle = '#14181f';
-      context.fillRect(x + w / 2 - 4, y + h - 8, 8, 10);
-      context.fillRect(x - 4, y + 12, 8, 12);
-      context.fillRect(x + w - 4, y + 12, 8, 12);
+      context.strokeStyle = 'rgba(255,255,255,0.3)';
+      context.lineWidth = 2;
+      context.beginPath();
+      context.arc(x + w / 2, y + 30, 14, Math.PI * 1.15, Math.PI * 1.6);
+      context.stroke();
+      // Front windshield strip.
+      context.fillStyle = 'rgba(180,220,255,0.55)';
+      context.fillRect(x + w / 2 - 14, y + h - 30, 28, 8);
+      drawWheel(x + w / 2 - 4, y + h - 8, 8, 10);
+      drawWheel(x - 4, y + 12, 8, 12);
+      drawWheel(x + w - 4, y + 12, 8, 12);
       context.fillStyle = '#ffd66a';
       context.fillRect(x + w / 2 - 8, y + h - 4, 16, 5);
+      context.restore();
     } else if (item.kind === 'bus') {
+      drawVehicleShadow(x, y + h, w);
       roundRect(x, y, w, h, 10);
       context.fillStyle = item.color;
       context.fill();
+      // Roof AC unit and a thin side stripe.
+      context.fillStyle = 'rgba(0,0,0,0.3)';
+      context.fillRect(x + w / 2 - 16, y + 6, 32, 8);
+      context.fillStyle = 'rgba(255,255,255,0.22)';
+      context.fillRect(x + 4, y + h - 44, w - 8, 4);
+      // Window row with glare on the first pane.
       context.fillStyle = 'rgba(20,28,44,0.8)';
       for (let wy = y + 22; wy < y + h - 60; wy += 34) {
         context.fillRect(x + 10, wy, w - 20, 20);
       }
+      drawGlare(x + 10, y + 22, w - 20, 20);
+      // Door lines near the front.
+      context.strokeStyle = 'rgba(0,0,0,0.35)';
+      context.lineWidth = 2;
+      context.beginPath();
+      context.moveTo(x + w - 22, y + h - 60);
+      context.lineTo(x + w - 22, y + h - 8);
+      context.stroke();
       context.fillStyle = '#fff';
       context.font = `700 13px ${FONT}`;
       context.textAlign = 'center';
       context.textBaseline = 'middle';
       context.fillText('BUSWAY', x + w / 2, y + h - 26);
-      context.fillStyle = '#14181f';
-      context.fillRect(x - 3, y + 20, 8, 24);
-      context.fillRect(x + w - 5, y + 20, 8, 24);
-      context.fillRect(x - 3, y + h - 46, 8, 24);
-      context.fillRect(x + w - 5, y + h - 46, 8, 24);
-      context.fillStyle = '#ffd66a';
-      context.fillRect(x + 12, y + h - 6, 18, 6);
-      context.fillRect(x + w - 30, y + h - 6, 18, 6);
-      if (night) {
-        context.fillStyle = 'rgba(255,240,180,0.12)';
-        context.beginPath();
-        context.moveTo(x + 16, y + h);
-        context.lineTo(x + w - 16, y + h);
-        context.lineTo(x + w + 30, y + h + 160);
-        context.lineTo(x - 30, y + h + 160);
-        context.closePath();
-        context.fill();
-      }
+      drawWheel(x - 3, y + 20);
+      drawWheel(x + w - 5, y + 20);
+      drawWheel(x - 3, y + h - 46);
+      drawWheel(x + w - 5, y + h - 46);
+      drawMirrors(x, y, w, h);
+      drawLights(x, y, w, h, night);
+      drawPlate(x, y, w, h);
     } else if (item.kind === 'angkot') {
       // City minibus: a boxy van with a roof stripe and ANGKOT on its flank.
+      drawVehicleShadow(x, y + h, w);
       roundRect(x, y, w, h, 10);
       context.fillStyle = item.color;
       context.fill();
+      // Roof stripe + a route sign board on the roof.
       context.fillStyle = 'rgba(255,255,255,0.9)';
       context.fillRect(x + 8, y + 6, w - 16, 8);
+      context.fillStyle = '#f4f1de';
+      context.fillRect(x + w / 2 - 16, y + 2, 32, 12);
+      context.fillStyle = '#1c2433';
+      context.font = `700 9px ${FONT}`;
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.fillText('M-06', x + w / 2, y + 8);
       context.fillStyle = 'rgba(20,28,44,0.85)';
       context.fillRect(x + 10, y + 24, w - 20, 22);
       context.fillRect(x + 10, y + 56, w - 20, 20);
+      drawGlare(x + 10, y + 24, w - 20, 22);
+      // Sliding-door line.
+      context.strokeStyle = 'rgba(0,0,0,0.35)';
+      context.lineWidth = 2;
+      context.beginPath();
+      context.moveTo(x + 14, y + 52);
+      context.lineTo(x + 14, y + h - 30);
+      context.stroke();
       context.fillStyle = '#fff';
       context.font = `700 12px ${FONT}`;
       context.textAlign = 'center';
       context.textBaseline = 'middle';
       context.fillText('ANGKOT', x + w / 2, y + h - 22);
-      context.fillStyle = '#14181f';
-      context.fillRect(x - 3, y + 18, 8, 22);
-      context.fillRect(x + w - 5, y + 18, 8, 22);
-      context.fillRect(x - 3, y + h - 40, 8, 22);
-      context.fillRect(x + w - 5, y + h - 40, 8, 22);
-      context.fillStyle = '#ffd66a';
-      context.fillRect(x + 10, y + h - 6, 16, 6);
-      context.fillRect(x + w - 26, y + h - 6, 16, 6);
-      if (night) {
-        context.fillStyle = 'rgba(255,240,180,0.12)';
-        context.beginPath();
-        context.moveTo(x + 14, y + h);
-        context.lineTo(x + w - 14, y + h);
-        context.lineTo(x + w + 26, y + h + 150);
-        context.lineTo(x - 26, y + h + 150);
-        context.closePath();
-        context.fill();
-      }
+      drawWheel(x - 3, y + 18);
+      drawWheel(x + w - 5, y + 18);
+      drawWheel(x - 3, y + h - 40);
+      drawWheel(x + w - 5, y + h - 40);
+      drawMirrors(x, y, w, h);
+      drawLights(x, y, w, h, night);
+      drawPlate(x, y, w, h);
     } else {
-      // Truck: cargo box with stripes, then the cab.
+      // Truck: cargo box with straps, then the cab.
+      drawVehicleShadow(x, y + h, w);
       context.fillStyle = item.color;
       roundRect(x, y, w, h - 58, 6);
       context.fill();
+      // Cargo straps and a centre seam.
       context.fillStyle = 'rgba(255,255,255,0.25)';
       for (let sy = y + 12; sy < y + h - 70; sy += 24) {
         context.fillRect(x + 6, sy, w - 12, 8);
       }
+      context.strokeStyle = 'rgba(0,0,0,0.3)';
+      context.lineWidth = 2;
+      context.beginPath();
+      context.moveTo(x + w / 2, y + 6);
+      context.lineTo(x + w / 2, y + h - 64);
+      context.stroke();
+      // Spare tyre on the flank.
+      context.fillStyle = '#10141c';
+      context.beginPath();
+      context.arc(x + w - 2, y + (h - 58) / 2, 10, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = '#4a5568';
+      context.beginPath();
+      context.arc(x + w - 2, y + (h - 58) / 2, 4, 0, Math.PI * 2);
+      context.fill();
+      // Cab with a glare windshield.
       roundRect(x + 6, y + h - 58, w - 12, 58, 8);
       context.fillStyle = '#2b3a4d';
       context.fill();
       context.fillStyle = 'rgba(180,220,255,0.8)';
       context.fillRect(x + 12, y + h - 50, w - 24, 18);
-      context.fillStyle = '#14181f';
-      context.fillRect(x - 3, y + 18, 8, 24);
-      context.fillRect(x + w - 5, y + 18, 8, 24);
-      context.fillRect(x - 3, y + h - 40, 8, 24);
-      context.fillRect(x + w - 5, y + h - 40, 8, 24);
-      context.fillStyle = '#ffd66a';
-      context.fillRect(x + 12, y + h - 6, 16, 6);
-      context.fillRect(x + w - 28, y + h - 6, 16, 6);
+      drawGlare(x + 12, y + h - 50, w - 24, 18);
+      drawWheel(x - 3, y + 18);
+      drawWheel(x + w - 5, y + 18);
+      drawWheel(x - 3, y + h - 40);
+      drawWheel(x + w - 5, y + h - 40);
+      drawMirrors(x, y, w, h);
+      drawLights(x, y, w, h, night);
+      drawPlate(x, y, w, h);
     }
     context.restore();
     void pal;
-    void now;
   }
 
   function drawPlayer(state, pal, now) {
@@ -594,6 +856,13 @@ export function createRenderer(canvas) {
     context.beginPath();
     context.ellipse(0, p.height / 2 - 2, 30, 8, 0, 0, Math.PI * 2);
     context.fill();
+    // Headlight: a bright dot at the front on dark roads.
+    if (phase === 2) {
+      context.fillStyle = '#fff7c4';
+      context.beginPath();
+      context.arc(0, -27, 3, 0, Math.PI * 2);
+      context.fill();
+    }
     // Rear wheel and body.
     context.fillStyle = '#14181f';
     context.beginPath();
@@ -661,7 +930,14 @@ export function createRenderer(canvas) {
       const alpha = Math.max(0, p.life / p.maxLife);
       context.globalAlpha = alpha;
       context.fillStyle = p.color;
-      context.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+      if (p.round) {
+        // Smoke and exhaust read as soft puffs, not squares.
+        context.beginPath();
+        context.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        context.fill();
+      } else {
+        context.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+      }
     }
     context.globalAlpha = 1;
   }
@@ -748,8 +1024,19 @@ export function createRenderer(canvas) {
     for (let life = 0; life < LIVES; life += 1) {
       drawHelmetIcon(firstHelmet + life * 34 + 12, 46, 24, life < state.lives);
     }
-    // Sound state lives in the bottom-right corner now, clear of the helmets.
-    text(muted ? 'SUARA OFF (M)' : 'SUARA ON (M)', FIELD.width - 24, FIELD.height - 16, 12, '#8b93a3', 'right');
+    // Sound state in the bottom-right corner, on its own dark pill so it reads
+    // over any sidewalk or scenery behind it.
+    const soundText = muted ? 'SUARA OFF (M)' : 'SUARA ON (M)';
+    context.font = `700 12px ${FONT}`;
+    const soundW = context.measureText(soundText).width;
+    context.fillStyle = 'rgba(8,12,20,0.8)';
+    roundRect(FIELD.width - 24 - soundW - 18, FIELD.height - 31, soundW + 18, 22, 11);
+    context.fill();
+    context.strokeStyle = 'rgba(255,255,255,0.3)';
+    context.lineWidth = 1;
+    roundRect(FIELD.width - 24 - soundW - 18, FIELD.height - 31, soundW + 18, 22, 11);
+    context.stroke();
+    text(soundText, FIELD.width - 33, FIELD.height - 16, 12, '#e8edf3', 'right');
     // Active power-up chip under the HUD, top-left.
     const active = state.player.nitro > 0
       ? { label: `NITRO ${state.player.nitro.toFixed(1)} dtk`, color: '#38d6ff', frac: state.player.nitro / POWERUP.nitro.seconds }
@@ -883,6 +1170,16 @@ export function createRenderer(canvas) {
     }
     drawSky(state, pal, now);
     drawRoad(state, pal);
+    // Tyre marks on the asphalt, under everything that drives over them.
+    for (const s of state.skidmarks) {
+      if (!s.active) continue;
+      context.save();
+      context.translate(s.x, s.y);
+      context.rotate(s.tilt * 0.4);
+      context.fillStyle = `rgba(12,12,16,${s.alpha.toFixed(2)})`;
+      context.fillRect(-3, 0, 6, s.len);
+      context.restore();
+    }
     drawScenery(state, pal);
     for (const coin of state.coins) if (coin.active) drawCoin(coin);
     for (const item of state.powerups) if (item.active) drawPowerup(item, now);

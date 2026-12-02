@@ -51,7 +51,7 @@ export const WAVE = { seconds: 25, max: 12 };
 export const CONVOY = { every: 4, seconds: 10, bannerSeconds: 3 };
 
 /** How many falling things can exist at once; pools are allocated once, at boot. */
-export const POOL = { traffic: 24, coins: 40, powerups: 8, particles: 160, popups: 16, scenery: 36 };
+export const POOL = { traffic: 24, coins: 40, powerups: 8, particles: 220, popups: 16, scenery: 36, skidmarks: 24 };
 
 export const COMBO = { window: 4, step: 0.1, max: 3 };
 export const NEAR_MISS = { points: 25, gap: 46 };
