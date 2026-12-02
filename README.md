@@ -1,8 +1,8 @@
 # Ojek Rush — Balapan Menembus Macet Jakarta
 
-[![make.fun](https://make.fun/badge/best-arcade-game-20261201-2000.svg)](https://make.fun/bounty/best-arcade-game-20261201-2000)
-[![rank](https://make.fun/badge/best-arcade-game-20261201-2000/banakaba619-pecut/ojek-rush/rank.svg)](https://make.fun/bounty/best-arcade-game-20261201-2000/leaderboard)
-[![reward](https://make.fun/badge/best-arcade-game-20261201-2000/reward.svg)](https://make.fun/bounty/best-arcade-game-20261201-2000)
+[![make.fun · best-arcade-game-20261201-2000](https://make.fun/badge/best-arcade-game-20261201-2000.svg)](https://make.fun/bounty/best-arcade-game-20261201-2000?utm_source=github&utm_medium=readme&utm_campaign=best-arcade-game-20261201-2000)
+[![rank](https://make.fun/badge/best-arcade-game-20261201-2000/banakaba619-pecut/ojek-rush/rank.svg)](https://make.fun/bounty/best-arcade-game-20261201-2000/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-arcade-game-20261201-2000)
+[![reward](https://make.fun/badge/best-arcade-game-20261201-2000/banakaba619-pecut/ojek-rush/reward.svg)](https://make.fun/bounty/best-arcade-game-20261201-2000?utm_source=github&utm_medium=readme&utm_campaign=best-arcade-game-20261201-2000)
 
 Naik ojek menembus macet Jakarta! Game arcade vertical-scrolling: hindari mobil,
 bus, bajaj, truk dan angkot, kumpulkan koin Rp, jaga bensin, kejar kombo near-miss,
@@ -22,15 +22,15 @@ tanpa koneksi jaringan.
 
 ## Fitur
 
-- **Lalu lintas Jakarta:** mobil, bajaj (oleng!), bus Transjakarta, truk, dan
-  angkot — dengan pola spawn yang selalu menyisakan jalan lolos
+- **Lalu lintas Jakarta:** mobil, bajaj (oleng!), bus Transjakarta, truk, angkot,
+  dan kopaja — dengan pola spawn yang selalu menyisakan jalan lolos
 - **KONVOI MACET (boss wave):** tiap wave ke-4 (4, 8, 12), lalu lintas memadat
   dua jalur selama 10 detik, dengan banner besar dan bar konvoi di layar
 - **Power-up:** helm (perisai sekali tabrak), nitro (terobos + skor ganda),
-  magnet koin, dan jerigen bensin
+  magnet koin, jerigen bensin, dan KOIN GANDA (koin bernilai 2×)
 - **Bensin:** tangki yang terus berkurang — kehabisan bensin berarti game over
 - **Near-miss & kombo:** selip tipis di samping kendaraan untuk bonus + pengali
-  skor sampai x3.0
+  skor sampai x8.0
 - **Wave "Jam Sibuk" 1–12:** kecepatan dan kepadatan naik tiap 25 detik,
   suasana berubah siang → senja → malam; bar progres + hitung mundur ke wave
   berikutnya, dan peringatan "KONVOI BERIKUTNYA" sebelum boss wave
