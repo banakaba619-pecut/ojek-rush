@@ -4,7 +4,7 @@
 // loads nothing from the network. Text that holds a number is rebuilt only when the
 // number changes, so a frame allocates nothing.
 
-import { FIELD, FONT, LIVES, PALETTE, PHASES, ROAD } from './config.js';
+import { COMBO, CONVOY, FIELD, FONT, LIVES, PALETTE, PHASES, POWERUP, ROAD, WAVE } from './config.js';
 
 export const SCREEN_TITLE = 'title';
 export const SCREEN_PLAY = 'play';
@@ -12,7 +12,7 @@ export const SCREEN_PAUSED = 'paused';
 export const SCREEN_OVER = 'over';
 
 const PANEL = { width: 640, top: 150, line: 34, bottom: 76 };
-const HUD_HEIGHT = 64;
+const HUD_HEIGHT = 68;
 
 function hexToRgb(hex) {
   const n = Number.parseInt(hex.slice(1), 16);
@@ -50,7 +50,6 @@ function cachedLabel(prefix) {
 export function createRenderer(canvas) {
   const context = canvas.getContext('2d');
   const view = { scale: 1, x: 0, y: 0 };
-  const scoreLabel = cachedLabel('');
   const waveLabel = cachedLabel('');
   const finalLabel = cachedLabel('SKOR ');
   const bestLabel = cachedLabel('TERBAIK ');
@@ -147,14 +146,31 @@ export function createRenderer(canvas) {
     for (const item of state.scenery) {
       const left = item.side < 0;
       if (item.kind === 'building') {
-        const width = 140 + (item.seed % 60);
+        const width = 130 + (item.seed % 80);
         const x = left ? 26 + (item.seed % 36) : FIELD.width - 26 - width - (item.seed % 36);
         const rows = Math.max(1, Math.floor(item.height / 34));
         const cols = Math.max(1, Math.round(item.windows.length / rows));
-        context.fillStyle = pal.buildingA && item.seed % 3 === 0 ? pal.buildingA : item.seed % 3 === 1 ? pal.buildingB : pal.buildingC;
+        const buildingColor = item.seed % 4 === 0 ? pal.buildingA : item.seed % 4 === 1 ? pal.buildingB : item.seed % 4 === 2 ? pal.buildingC : pal.buildingD;
+        context.fillStyle = buildingColor;
         context.fillRect(x, item.y, width, item.height);
         context.fillStyle = 'rgba(0,0,0,0.25)';
         context.fillRect(x, item.y, width, 10);
+        // Rooftop details: a water tank on some, an antenna on others.
+        if (item.seed % 4 === 0) {
+          context.fillStyle = 'rgba(0,0,0,0.35)';
+          context.fillRect(x + width / 2 - 14, item.y - 16, 28, 16);
+        } else if (item.seed % 5 === 0) {
+          context.strokeStyle = 'rgba(20,26,40,0.7)';
+          context.lineWidth = 3;
+          context.beginPath();
+          context.moveTo(x + width / 2, item.y);
+          context.lineTo(x + width / 2, item.y - 22);
+          context.stroke();
+          context.fillStyle = '#e5484d';
+          context.beginPath();
+          context.arc(x + width / 2, item.y - 24, 4, 0, Math.PI * 2);
+          context.fill();
+        }
         for (let r = 0; r < rows; r += 1) {
           for (let c = 0; c < cols; c += 1) {
             const lit = item.windows[r * cols + c];
@@ -186,6 +202,11 @@ export function createRenderer(canvas) {
           context.beginPath();
           context.arc(left ? x + 30 : x - 30, item.y + 8, 26, 0, Math.PI * 2);
           context.fill();
+          // A pool of lamplight on the road edge at night.
+          context.fillStyle = 'rgba(255,214,106,0.08)';
+          context.beginPath();
+          context.ellipse(left ? x + 30 : x - 30, item.y + 108, 64, 22, 0, 0, Math.PI * 2);
+          context.fill();
         }
         context.fillStyle = '#ffd66a';
         context.beginPath();
@@ -193,6 +214,12 @@ export function createRenderer(canvas) {
         context.fill();
       } else if (item.kind === 'billboard') {
         const x = left ? 40 : FIELD.width - 40 - 260;
+        if (phase === 2) {
+          // Neon halo around the board at night.
+          context.fillStyle = 'rgba(255,220,120,0.14)';
+          roundRect(x - 10, item.y - 10, 280, 82, 12);
+          context.fill();
+        }
         context.fillStyle = '#2c2f38';
         context.fillRect(x + 120, item.y + 60, 10, 70);
         context.fillStyle = '#f4f1de';
@@ -200,6 +227,70 @@ export function createRenderer(canvas) {
         context.fill();
         context.fillStyle = '#1c2433';
         text(item.text, x + 130, item.y + 40, 24, '#1c2433', 'center');
+      } else if (item.kind === 'palm') {
+        // Palm tree: a Jakarta sidewalk signature.
+        const x = left ? 300 : 980;
+        context.strokeStyle = '#6b4a2f';
+        context.lineWidth = 7;
+        context.beginPath();
+        context.moveTo(x, item.y + item.height);
+        context.quadraticCurveTo(x + (left ? 8 : -8), item.y + item.height / 2, x + (left ? 14 : -14), item.y + 18);
+        context.stroke();
+        context.fillStyle = '#2f8f4e';
+        const topX = x + (left ? 14 : -14);
+        const topY = item.y + 18;
+        for (let f = 0; f < 5; f += 1) {
+          const angle = -Math.PI / 2 + (f - 2) * 0.55;
+          context.save();
+          context.translate(topX, topY);
+          context.rotate(angle);
+          context.beginPath();
+          context.ellipse(20, 0, 24, 7, 0, 0, Math.PI * 2);
+          context.fill();
+          context.restore();
+        }
+        context.fillStyle = '#7a4a21';
+        context.beginPath();
+        context.arc(topX, topY, 5, 0, Math.PI * 2);
+        context.fill();
+      } else if (item.kind === 'warung') {
+        // Street-food stall with a striped awning and a sign board.
+        const x = left ? 36 : FIELD.width - 36 - 150;
+        for (let s = 0; s < 6; s += 1) {
+          context.fillStyle = s % 2 === 0 ? '#e5484d' : '#f4f1de';
+          context.fillRect(x + s * 25, item.y + 18, 25, 30);
+        }
+        context.fillStyle = '#2c2f38';
+        context.fillRect(x + 6, item.y + 48, 4, 62);
+        context.fillRect(x + 140, item.y + 48, 4, 62);
+        context.fillStyle = '#8a5a2b';
+        context.fillRect(x, item.y + 48, 150, 62);
+        context.fillStyle = '#6b4423';
+        context.fillRect(x, item.y + 48, 150, 8);
+        context.fillStyle = '#f4f1de';
+        context.fillRect(x + 15, item.y + 70, 120, 26);
+        context.fillStyle = '#1c2433';
+        context.font = `700 16px ${FONT}`;
+        context.textAlign = 'center';
+        context.textBaseline = 'middle';
+        context.fillText(item.text, x + 75, item.y + 83);
+      } else if (item.kind === 'parked') {
+        // A parked motorbike by the curb.
+        const x = left ? 296 : 984;
+        context.fillStyle = 'rgba(0,0,0,0.25)';
+        context.beginPath();
+        context.ellipse(x, item.y + 52, 22, 6, 0, 0, Math.PI * 2);
+        context.fill();
+        context.fillStyle = '#6b7280';
+        roundRect(x - 18, item.y + 14, 36, 26, 8);
+        context.fill();
+        context.fillStyle = '#374151';
+        context.beginPath();
+        context.arc(x - 12, item.y + 46, 8, 0, Math.PI * 2);
+        context.arc(x + 12, item.y + 46, 8, 0, Math.PI * 2);
+        context.fill();
+        context.fillStyle = '#9ca3af';
+        context.fillRect(x - 3, item.y + 4, 6, 12);
       }
     }
   }
@@ -228,6 +319,36 @@ export function createRenderer(canvas) {
         context.fillRect(lx - 3, y, 6, 34);
       }
     }
+    // Zebra crossings, one every 1500 px of road travelled.
+    const crossOff = state.distance % 1500;
+    context.fillStyle = 'rgba(255,255,255,0.85)';
+    for (let y = -crossOff; y < FIELD.height; y += 1500) {
+      for (let i = 0; i < 5; i += 1) {
+        context.fillRect(ROAD.left + 10, y + i * 14, ROAD.right - ROAD.left - 20, 7);
+      }
+    }
+    // Sidewalk paving tiles, scrolling with the road.
+    context.strokeStyle = 'rgba(0,0,0,0.08)';
+    context.lineWidth = 2;
+    context.save();
+    context.beginPath();
+    context.rect(0, 0, ROAD.left, FIELD.height);
+    context.rect(ROAD.right, 0, FIELD.width - ROAD.right, FIELD.height);
+    context.clip();
+    for (let x = 0; x < FIELD.width; x += 80) {
+      context.beginPath();
+      context.moveTo(x, 0);
+      context.lineTo(x, FIELD.height);
+      context.stroke();
+    }
+    const tileOff = state.distance % 64;
+    for (let y = -64 + tileOff; y < FIELD.height; y += 64) {
+      context.beginPath();
+      context.moveTo(0, y);
+      context.lineTo(FIELD.width, y);
+      context.stroke();
+    }
+    context.restore();
   }
 
   function drawCoin(coin) {
@@ -389,6 +510,39 @@ export function createRenderer(canvas) {
         context.closePath();
         context.fill();
       }
+    } else if (item.kind === 'angkot') {
+      // City minibus: a boxy van with a roof stripe and ANGKOT on its flank.
+      roundRect(x, y, w, h, 10);
+      context.fillStyle = item.color;
+      context.fill();
+      context.fillStyle = 'rgba(255,255,255,0.9)';
+      context.fillRect(x + 8, y + 6, w - 16, 8);
+      context.fillStyle = 'rgba(20,28,44,0.85)';
+      context.fillRect(x + 10, y + 24, w - 20, 22);
+      context.fillRect(x + 10, y + 56, w - 20, 20);
+      context.fillStyle = '#fff';
+      context.font = `700 12px ${FONT}`;
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.fillText('ANGKOT', x + w / 2, y + h - 22);
+      context.fillStyle = '#14181f';
+      context.fillRect(x - 3, y + 18, 8, 22);
+      context.fillRect(x + w - 5, y + 18, 8, 22);
+      context.fillRect(x - 3, y + h - 40, 8, 22);
+      context.fillRect(x + w - 5, y + h - 40, 8, 22);
+      context.fillStyle = '#ffd66a';
+      context.fillRect(x + 10, y + h - 6, 16, 6);
+      context.fillRect(x + w - 26, y + h - 6, 16, 6);
+      if (night) {
+        context.fillStyle = 'rgba(255,240,180,0.12)';
+        context.beginPath();
+        context.moveTo(x + 14, y + h);
+        context.lineTo(x + w - 14, y + h);
+        context.lineTo(x + w + 26, y + h + 150);
+        context.lineTo(x - 26, y + h + 150);
+        context.closePath();
+        context.fill();
+      }
     } else {
       // Truck: cargo box with stripes, then the cab.
       context.fillStyle = item.color;
@@ -516,7 +670,15 @@ export function createRenderer(canvas) {
     for (const p of state.popups) {
       if (!p.active) continue;
       context.globalAlpha = Math.min(1, p.life);
-      text(p.text, p.x, p.y, 22, p.color, 'center');
+      // Big and outlined, so the points read even when the sheet is shrunk.
+      context.font = `700 28px ${FONT}`;
+      context.textAlign = 'center';
+      context.textBaseline = 'alphabetic';
+      context.lineWidth = 5;
+      context.strokeStyle = 'rgba(8,12,20,0.7)';
+      context.strokeText(p.text, p.x, p.y);
+      context.fillStyle = p.color;
+      context.fillText(p.text, p.x, p.y);
     }
     context.globalAlpha = 1;
   }
@@ -530,19 +692,35 @@ export function createRenderer(canvas) {
   }
 
   function drawHud(state, muted) {
-    context.fillStyle = 'rgba(8,12,20,0.55)';
+    context.fillStyle = 'rgba(8,12,20,0.7)';
     context.fillRect(0, 0, FIELD.width, HUD_HEIGHT);
     context.textBaseline = 'alphabetic';
-    // Left: wave number.
+    // Left: wave number, phase (or the next convoy warning), progress to the next wave.
     text('JAM SIBUK', 24, 26, 16, '#c8d2de', 'left');
     const waveText = waveLabel(state.wave);
     text(waveText, 24, 56, 30, '#ffffff', 'left');
     context.font = `700 18px ${FONT}`;
     const waveWidth = context.measureText(waveText).width;
-    text(`· ${PHASES[state.phase].name}`, 24 + waveWidth + 12, 56, 18, '#ffd94d', 'left');
-    // Centre: score on top, fuel bar and combo beneath.
-    text(scoreLabel(Math.floor(state.score)), FIELD.width / 2, 40, 40, '#ffffff', 'center');
-    const barW = 220;
+    const nextWave = state.wave + 1;
+    if (nextWave % CONVOY.every === 0) {
+      text('· KONVOI BERIKUTNYA', 24 + waveWidth + 12, 56, 18, '#ff5a1f', 'left');
+    } else {
+      text(`· ${PHASES[state.phase].name}`, 24 + waveWidth + 12, 56, 18, '#ffd94d', 'left');
+    }
+    const waveFrac = (state.elapsed % WAVE.seconds) / WAVE.seconds;
+    context.fillStyle = 'rgba(255,255,255,0.2)';
+    roundRect(24, 61, 110, 5, 2);
+    context.fill();
+    context.fillStyle = '#ffd94d';
+    roundRect(24, 61, 110 * waveFrac, 5, 2);
+    context.fill();
+    const secondsLeft = Math.ceil(WAVE.seconds - (state.elapsed % WAVE.seconds));
+    text(`${secondsLeft} dtk`, 142, 66, 11, '#c8d2de', 'left');
+    // Centre: big zero-padded arcade score on top, fuel bar and combo beneath.
+    const paddedScore = String(Math.floor(state.score)).padStart(6, '0');
+    text(paddedScore, FIELD.width / 2 + 2, 42, 40, 'rgba(8,12,20,0.45)', 'center');
+    text(paddedScore, FIELD.width / 2, 40, 40, '#ffffff', 'center');
+    const barW = 260;
     const barX = FIELD.width / 2 - barW / 2;
     const fuelFrac = Math.max(0, state.fuel / 100);
     const fuelColor = fuelFrac > 0.5 ? '#7ec850' : fuelFrac > 0.25 ? '#ffd94d' : '#e5484d';
@@ -552,9 +730,17 @@ export function createRenderer(canvas) {
     context.fillStyle = fuelColor;
     roundRect(barX, 48, barW * fuelFrac, 10, 5);
     context.fill();
+    context.strokeStyle = 'rgba(255,255,255,0.35)';
+    context.lineWidth = 1.5;
+    roundRect(barX, 48, barW, 10, 5);
+    context.stroke();
     text('BENSIN', barX - 10, 58, 13, '#c8d2de', 'right');
     if (state.multiplier > 1) {
-      text(`KOMBO x${state.multiplier.toFixed(1)}`, FIELD.width / 2 + barW / 2 + 16, 58, 16, '#38d6ff', 'left');
+      text(`KOMBO x${state.multiplier.toFixed(1)}`, FIELD.width / 2 + barW / 2 + 16, 58, 22, '#38d6ff', 'left');
+      context.fillStyle = 'rgba(255,255,255,0.2)';
+      context.fillRect(FIELD.width / 2 + barW / 2 + 16, 63, 64, 4);
+      context.fillStyle = '#38d6ff';
+      context.fillRect(FIELD.width / 2 + barW / 2 + 16, 63, 64 * Math.max(0, state.comboTimer / COMBO.window), 4);
     }
     // Right: lives as helmets.
     const firstHelmet = FIELD.width - 24 - LIVES * 34;
@@ -562,14 +748,54 @@ export function createRenderer(canvas) {
     for (let life = 0; life < LIVES; life += 1) {
       drawHelmetIcon(firstHelmet + life * 34 + 12, 46, 24, life < state.lives);
     }
-    text(muted ? 'SUARA OFF (M)' : 'SUARA ON (M)', FIELD.width - 24, 60, 12, '#8b93a3', 'right');
+    // Sound state lives in the bottom-right corner now, clear of the helmets.
+    text(muted ? 'SUARA OFF (M)' : 'SUARA ON (M)', FIELD.width - 24, FIELD.height - 16, 12, '#8b93a3', 'right');
+    // Active power-up chip under the HUD, top-left.
+    const active = state.player.nitro > 0
+      ? { label: `NITRO ${state.player.nitro.toFixed(1)} dtk`, color: '#38d6ff', frac: state.player.nitro / POWERUP.nitro.seconds }
+      : state.player.magnet > 0
+        ? { label: `MAGNET ${state.player.magnet.toFixed(1)} dtk`, color: '#ff5fa2', frac: state.player.magnet / POWERUP.magnet.seconds }
+        : state.player.shield ? { label: 'HELM AKTIF', color: '#ffd94d', frac: 1 } : null;
+    if (active) {
+      const chipW = 168;
+      context.fillStyle = 'rgba(8,12,20,0.65)';
+      roundRect(24, 78, chipW, 28, 8);
+      context.fill();
+      context.strokeStyle = active.color;
+      context.lineWidth = 2;
+      roundRect(24, 78, chipW, 28, 8);
+      context.stroke();
+      text(active.label, 24 + chipW / 2, 97, 14, active.color, 'center');
+      context.fillStyle = active.color;
+      context.fillRect(24 + 10, 101, (chipW - 20) * active.frac, 3);
+    }
+    // Convoy ("boss") bar under the HUD, centre.
+    if (state.convoyActive) {
+      const convoyW = 320;
+      const convoyX = FIELD.width / 2 - convoyW / 2;
+      const convoyFrac = Math.max(0, state.convoyTimer / CONVOY.seconds);
+      text('KONVOI MACET', FIELD.width / 2, 92, 14, '#ff5a1f', 'center');
+      context.fillStyle = 'rgba(8,12,20,0.65)';
+      roundRect(convoyX, 98, convoyW, 12, 6);
+      context.fill();
+      context.fillStyle = '#ff5a1f';
+      roundRect(convoyX, 98, convoyW * convoyFrac, 12, 6);
+      context.fill();
+      context.strokeStyle = 'rgba(255,255,255,0.4)';
+      context.lineWidth = 1.5;
+      roundRect(convoyX, 98, convoyW, 12, 6);
+      context.stroke();
+    }
   }
 
-  function drawPanel(title, lines, prompt, accent) {
-    const height = PANEL.top + lines.length * PANEL.line + PANEL.bottom;
+  function drawPanel(title, lines, prompt, accent, opts = {}) {
+    const titleColor = opts.titleColor || '#ffffff';
+    const dim = opts.dim === undefined ? 0.55 : opts.dim;
+    const badge = opts.badge || '';
+    const height = PANEL.top + lines.length * PANEL.line + PANEL.bottom + (badge ? 30 : 0);
     const x = (FIELD.width - PANEL.width) / 2;
     const y = (FIELD.height - height) / 2;
-    context.fillStyle = 'rgba(8,12,20,0.55)';
+    context.fillStyle = `rgba(8,12,20,${dim})`;
     context.fillRect(0, 0, FIELD.width, FIELD.height);
     context.fillStyle = PHASES[phase].panel;
     roundRect(x, y, PANEL.width, height, 18);
@@ -578,11 +804,64 @@ export function createRenderer(canvas) {
     context.lineWidth = 3;
     roundRect(x, y, PANEL.width, height, 18);
     context.stroke();
-    text(title, FIELD.width / 2, y + 82, 52, '#ffffff', 'center');
+    text(title, FIELD.width / 2, y + 82, 52, titleColor, 'center');
     for (let index = 0; index < lines.length; index += 1) {
       text(lines[index], FIELD.width / 2, y + PANEL.top + index * PANEL.line, 21, '#c8d2de', 'center', '400');
     }
+    if (badge) text(badge, FIELD.width / 2, y + height - 66, 20, accent, 'center');
     text(prompt, FIELD.width / 2, y + height - 36, 22, accent, 'center');
+  }
+
+  /** The title screen: a bigger two-tone title, a tagline, and content-count chips. */
+  function drawTitlePanel(best) {
+    const lines = [
+      'Hindari mobil, bus, bajaj, truk dan angkot.',
+      'Kumpulkan koin, jaga bensin, kejar kombo near-miss!',
+      'Gerak: ← → ↑ ↓ / WASD / mouse · Jeda: P · Suara: M',
+    ];
+    const height = 430;
+    const x = (FIELD.width - PANEL.width) / 2;
+    const y = (FIELD.height - height) / 2;
+    context.fillStyle = 'rgba(8,12,20,0.42)';
+    context.fillRect(0, 0, FIELD.width, FIELD.height);
+    context.fillStyle = PHASES[phase].panel;
+    roundRect(x, y, PANEL.width, height, 18);
+    context.fill();
+    context.strokeStyle = '#ffb020';
+    context.lineWidth = 3;
+    roundRect(x, y, PANEL.width, height, 18);
+    context.stroke();
+    // Two-tone title: OJEK in white, RUSH in the accent orange.
+    const titleY = y + 84;
+    context.font = `700 62px ${FONT}`;
+    const ojekW = context.measureText('OJEK').width;
+    const rushW = context.measureText(' RUSH').width;
+    const titleX = FIELD.width / 2 - (ojekW + rushW) / 2;
+    text('OJEK', titleX, titleY, 62, '#ffffff', 'left');
+    text(' RUSH', titleX + ojekW, titleY, 62, '#ffb020', 'left');
+    text('BALAPAN MENEMBUS MACET JAKARTA', FIELD.width / 2, y + 118, 19, '#ffd94d', 'center');
+    for (let index = 0; index < lines.length; index += 1) {
+      text(lines[index], FIELD.width / 2, y + 158 + index * 30, 20, '#c8d2de', 'center', '400');
+    }
+    // Content-count chips: proof of depth at a glance.
+    const chips = ['5 KENDARAAN', '4 POWER-UP', '12 WAVE'];
+    const chipW = 150;
+    const chipGap = 16;
+    const chipsX = FIELD.width / 2 - (chips.length * chipW + (chips.length - 1) * chipGap) / 2;
+    const chipsY = y + 258;
+    for (let i = 0; i < chips.length; i += 1) {
+      const cx = chipsX + i * (chipW + chipGap);
+      context.fillStyle = 'rgba(255,176,32,0.12)';
+      roundRect(cx, chipsY, chipW, 30, 8);
+      context.fill();
+      context.strokeStyle = '#ffb020';
+      context.lineWidth = 2;
+      roundRect(cx, chipsY, chipW, 30, 8);
+      context.stroke();
+      text(chips[i], cx + chipW / 2, chipsY + 21, 15, '#ffd94d', 'center');
+    }
+    text(`Skor terbaik: ${best}`, FIELD.width / 2, y + 318, 18, '#c8d2de', 'center', '400');
+    text('Tekan SPASI atau klik untuk mulai', FIELD.width / 2, y + height - 36, 22, '#ffb020', 'center');
   }
 
   /** Paint one frame: the street, then the HUD or a panel for the screen the game is on. */
@@ -612,18 +891,32 @@ export function createRenderer(canvas) {
     drawParticles(state);
     drawPopups(state);
     if (screen === SCREEN_TITLE) {
-      const lines = [
-        'Balapan menembus macet Jakarta.',
-        'Hindari mobil, bus, bajaj dan truk.',
-        'Kumpulkan koin, jaga bensin, kejar kombo near-miss!',
-        'Gerak: ← → ↑ ↓ / WASD / mouse · Jeda: P · Suara: M',
-        '',
-        `Skor terbaik: ${best}`,
-      ];
-      drawPanel('OJEK RUSH', lines, 'Tekan SPASI atau klik untuk mulai', '#ffb020');
+      drawTitlePanel(best);
       return;
     }
     drawHud(state, muted);
+    // Wave / convoy banner: big, outlined, fading — the wave number writ large.
+    if (state.bannerTimer > 0 && screen === SCREEN_PLAY) {
+      const alpha = Math.min(1, state.bannerTimer / 0.5);
+      context.globalAlpha = alpha;
+      const isConvoy = state.banner === 'KONVOI MACET!';
+      context.font = '700 46px ' + FONT;
+      context.textAlign = 'center';
+      context.textBaseline = 'alphabetic';
+      context.lineWidth = 6;
+      context.strokeStyle = 'rgba(8,12,20,0.8)';
+      context.strokeText(state.banner, FIELD.width / 2, 168);
+      context.fillStyle = isConvoy ? '#ff5a1f' : '#ffffff';
+      context.fillText(state.banner, FIELD.width / 2, 168);
+      if (state.bannerSub) {
+        context.font = '700 20px ' + FONT;
+        context.lineWidth = 4;
+        context.strokeText(state.bannerSub, FIELD.width / 2, 198);
+        context.fillStyle = '#ffd94d';
+        context.fillText(state.bannerSub, FIELD.width / 2, 198);
+      }
+      context.globalAlpha = 1;
+    }
     if (screen === SCREEN_PAUSED) {
       drawPanel('JEDA', ['Lalu lintas menunggu kamu.'], 'Tekan P untuk lanjut', '#38d6ff');
     } else if (screen === SCREEN_OVER) {
@@ -633,11 +926,12 @@ export function createRenderer(canvas) {
       const lines = [
         reason,
         '',
-        `Skor akhir: ${Math.floor(state.score)}   ·   Terbaik: ${Math.floor(best)}`,
+        `Skor akhir: ${Math.floor(state.score).toLocaleString('id-ID')}   ·   Terbaik: ${Math.floor(best).toLocaleString('id-ID')}`,
         `Koin: ${state.coinsCollected}   ·   Nyaris: ${state.nearMisses}   ·   Wave: ${state.wave}`,
         `Jarak: ${Math.round(state.distance / 50)} m   ·   Kombo terbaik: x${(1 + Math.min(state.bestCombo, 20) * 0.1).toFixed(1)}`,
       ];
-      drawPanel('GAME OVER', lines, 'Tekan SPASI atau klik untuk main lagi', '#ff5a1f');
+      const isBest = state.score > 0 && Math.floor(state.score) >= Math.floor(best);
+      drawPanel('GAME OVER', lines, 'Tekan SPASI atau klik untuk main lagi', '#ff5a1f', { titleColor: '#ff5a1f', badge: isBest ? 'REKOR BARU!' : '' });
     }
   }
 

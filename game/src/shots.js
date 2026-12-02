@@ -96,6 +96,22 @@ export function stageShot(name, world) {
     return { screen: SCREEN_TITLE, best: 0 };
   }
   if (name === 'play') {
+    // Reach wave 4, the first KONVOI MACET boss moment, and stop while its banner
+    // and boss bar are still on screen; retry with a fresh world if the pilot dies
+    // early. Falls back to the old 26-second staging when no attempt survives.
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      if (attempt > 0) world.reset();
+      let over = false;
+      for (let index = 0; index < 140 / STEP; index += 1) {
+        if (world.step(STEP, { dx: autopilot(world.state, HORIZON_PLAY), dy: 0, pointerX: null }, false) & EVENT_OVER) {
+          over = true;
+          break;
+        }
+        if (world.state.wave >= 4 && world.state.elapsed >= 76.5) break;
+      }
+      if (!over && world.state.wave >= 4) return { screen: SCREEN_PLAY, best: world.state.score };
+    }
+    world.reset();
     runAutopilot(world, PLAY_SECONDS, HORIZON_PLAY);
     return { screen: SCREEN_PLAY, best: world.state.score };
   }

@@ -5,7 +5,7 @@
 // without the world knowing about screens or sound. Pools are allocated once.
 
 import {
-  COIN, COMBO, FIELD, FUEL, LIVES, NEAR_MISS, PLAYER, POOL, POWERUP, ROAD,
+  COIN, COMBO, CONVOY, FIELD, FUEL, LIVES, NEAR_MISS, PLAYER, POOL, POWERUP, ROAD,
   TRAFFIC, WAVE,
 } from './config.js';
 import { chance, pick, range } from './random.js';
@@ -14,6 +14,7 @@ export const KIND_CAR = 'car';
 export const KIND_BAJAJ = 'bajaj';
 export const KIND_BUS = 'bus';
 export const KIND_TRUCK = 'truck';
+export const KIND_ANGKOT = 'angkot';
 
 export const EVENT_HIT = 1;
 export const EVENT_COIN = 2;
@@ -28,7 +29,9 @@ const CAR_COLORS = ['#e5484d', '#4a90d9', '#f2f2f2', '#ffd94d', '#7ec850', '#9b5
 const BUS_COLORS = ['#2e9e6b', '#e8e8e8', '#f2b705'];
 const TRUCK_COLORS = ['#8a6d3b', '#5b7fa6', '#b0483e'];
 const BAJAJ_COLORS = ['#ff9f1c', '#ffd23f', '#ff6b35'];
-const BILLBOARDS = ['NASI GORENG', 'WARUNG KOPI', 'OJEK RUSH', 'SATE AYAM', 'ES TEH MANIS', 'BAKSO 88'];
+const ANGKOT_COLORS = ['#2e9e6b', '#3a7bd5', '#e8b64c'];
+const BILLBOARDS = ['NASI GORENG', 'WARUNG KOPI', 'OJEK RUSH', 'SATE AYAM', 'ES TEH MANIS', 'BAKSO 88', 'MONAS', 'KOPI TUBRUK', 'MIE AYAM', 'PARKIR 24 JAM', 'JAKARTA'];
+const WARUNG_TEXTS = ['SATE', 'BAKSO', 'KOPI', 'GORENGAN', 'ES TEH'];
 
 function overlaps(a, b, shrink) {
   return (
@@ -76,6 +79,7 @@ export function createWorld(random) {
     fuel: FUEL.max, roadSpeed: 300, phase: 0, phaseBlend: 0,
     trafficTimer: 0, coinTimer: 0, powerupTimer: 0, fuelTimer: 0, exhaustTimer: 0,
     shake: 0, overReason: '', multiplier: 1,
+    banner: '', bannerSub: '', bannerTimer: 0, convoyActive: false, convoyTimer: 0,
   };
 
   function free(pool) {
@@ -129,7 +133,7 @@ export function createWorld(random) {
     item.y = y;
     item.side = chance(random, 0.5) ? -1 : 1;
     const roll = random();
-    if (roll < 0.55) {
+    if (roll < 0.5) {
       item.kind = 'building';
       item.height = range(random, 120, 260);
       item.seed = Math.floor(random() * 1e9);
@@ -140,40 +144,68 @@ export function createWorld(random) {
         for (let c = 0; c < cols; c += 1) item.windows.push(chance(random, 0.55));
       }
       item.text = '';
-    } else if (roll < 0.75) {
+    } else if (roll < 0.64) {
       item.kind = 'tree';
       item.height = range(random, 60, 90);
       item.seed = Math.floor(random() * 1e9);
       item.windows = [];
       item.text = '';
-    } else if (roll < 0.9) {
+    } else if (roll < 0.72) {
+      // Palm tree: a Jakarta sidewalk signature.
+      item.kind = 'palm';
+      item.height = range(random, 90, 130);
+      item.seed = Math.floor(random() * 1e9);
+      item.windows = [];
+      item.text = '';
+    } else if (roll < 0.84) {
       item.kind = 'lamp';
       item.height = 110;
       item.seed = Math.floor(random() * 1e9);
       item.windows = [];
       item.text = '';
-    } else {
+    } else if (roll < 0.92) {
       item.kind = 'billboard';
       item.height = 130;
       item.seed = Math.floor(random() * 1e9);
       item.windows = [];
       item.text = pick(random, BILLBOARDS);
+    } else if (roll < 0.97) {
+      // Street-food stall with a striped awning.
+      item.kind = 'warung';
+      item.height = 110;
+      item.seed = Math.floor(random() * 1e9);
+      item.windows = [];
+      item.text = pick(random, WARUNG_TEXTS);
+    } else {
+      // A parked motorbike by the curb.
+      item.kind = 'parked';
+      item.height = 64;
+      item.seed = Math.floor(random() * 1e9);
+      item.windows = [];
+      item.text = '';
     }
   }
 
   function spawnTrafficRow() {
     // Never block all three lanes in one row: the player must always have a way through.
+    // During a convoy the rush hour doubles up: two lanes, heavier vehicles.
     const lanes = [0, 1, 2].sort(() => random() - 0.5);
-    const blocked = state.wave >= 2 && chance(random, 0.4) ? 2 : 1;
+    const blocked = state.convoyActive ? 2 : (state.wave >= 2 && chance(random, 0.4) ? 2 : 1);
     for (let i = 0; i < blocked; i += 1) {
       const item = free(traffic);
       if (!item) return;
       const lane = ROAD.lanes[lanes[i]];
       const roll = random();
       let kind = KIND_CAR;
-      if (roll < 0.18) kind = KIND_BAJAJ;
-      else if (roll < 0.3) kind = state.wave >= 3 ? KIND_BUS : KIND_TRUCK;
-      else if (roll < 0.42) kind = KIND_TRUCK;
+      if (state.convoyActive) {
+        if (roll < 0.1) kind = KIND_BAJAJ;
+        else if (roll < 0.32) kind = KIND_BUS;
+        else if (roll < 0.52) kind = KIND_TRUCK;
+        else if (roll < 0.66) kind = KIND_ANGKOT;
+      } else if (roll < 0.12 && state.wave >= 2) kind = KIND_ANGKOT;
+      else if (roll < 0.28) kind = KIND_BAJAJ;
+      else if (roll < 0.38) kind = state.wave >= 3 ? KIND_BUS : KIND_TRUCK;
+      else if (roll < 0.5) kind = KIND_TRUCK;
       const spec = TRAFFIC[kind];
       item.active = true;
       item.kind = kind;
@@ -187,6 +219,7 @@ export function createWorld(random) {
       item.color = kind === KIND_CAR ? pick(random, CAR_COLORS)
         : kind === KIND_BUS ? pick(random, BUS_COLORS)
         : kind === KIND_TRUCK ? pick(random, TRUCK_COLORS)
+        : kind === KIND_ANGKOT ? pick(random, ANGKOT_COLORS)
         : pick(random, BAJAJ_COLORS);
       item.counted = false;
     }
@@ -194,7 +227,7 @@ export function createWorld(random) {
 
   function spawnCoinLine() {
     const lane = pick(random, ROAD.lanes);
-    const count = 3 + Math.floor(random() * 4);
+    const count = 4 + Math.floor(random() * 5);
     const drift = chance(random, 0.4) ? pick(random, [-1, 1]) : 0;
     for (let i = 0; i < count; i += 1) {
       const coin = free(coins);
@@ -233,7 +266,7 @@ export function createWorld(random) {
     let y = -40;
     for (const item of scenery) {
       spawnSceneryItem(item, y);
-      y -= item.height + range(random, 10, 60);
+      y -= item.height + range(random, 8, 42);
     }
     state.score = 0;
     state.lives = LIVES;
@@ -257,6 +290,11 @@ export function createWorld(random) {
     state.exhaustTimer = 0;
     state.shake = 0;
     state.overReason = '';
+    state.banner = '';
+    state.bannerSub = '';
+    state.bannerTimer = 0;
+    state.convoyActive = false;
+    state.convoyTimer = 0;
     spawnCoinLine();
   }
 
@@ -272,6 +310,23 @@ export function createWorld(random) {
     if (wave !== state.wave) {
       state.wave = wave;
       events |= EVENT_WAVE;
+      // A named rush-hour convoy every 4th wave: the game's boss moment.
+      if (wave % CONVOY.every === 0) {
+        state.convoyActive = true;
+        state.convoyTimer = CONVOY.seconds;
+        state.banner = 'KONVOI MACET!';
+        state.bannerSub = 'LALU LINTAS MEMADAT 10 DETIK';
+        state.bannerTimer = CONVOY.bannerSeconds;
+      } else {
+        state.banner = `JAM SIBUK ${wave}`;
+        state.bannerSub = '';
+        state.bannerTimer = 1.8;
+      }
+    }
+    if (state.bannerTimer > 0) state.bannerTimer = Math.max(0, state.bannerTimer - dt);
+    if (state.convoyActive) {
+      state.convoyTimer -= dt;
+      if (state.convoyTimer <= 0) state.convoyActive = false;
     }
     const targetPhase = state.wave <= 2 ? 0 : state.wave <= 4 ? 1 : 2;
     if (targetPhase !== state.phase) {
@@ -325,8 +380,8 @@ export function createWorld(random) {
         range(random, 3, 6), 'rgba(170,170,180,0.45)',
       );
     }
-    // Nitro speed lines.
-    if (player.nitro > 0 && chance(random, 0.5)) {
+    // Nitro speed lines — and at high waves the road itself streaks past.
+    if ((player.nitro > 0 || state.roadSpeed > 430) && chance(random, 0.5)) {
       spawnParticle(
         range(random, ROAD.left, ROAD.right), -20, 0, state.roadSpeed * 2.2,
         0.25, 2, 'rgba(255,255,255,0.7)',
@@ -337,18 +392,18 @@ export function createWorld(random) {
     state.trafficTimer -= dt;
     if (state.trafficTimer <= 0) {
       spawnTrafficRow();
-      const interval = Math.max(0.5, 1.05 - state.wave * 0.06);
+      const interval = Math.max(0.5, 1.05 - state.wave * 0.06) * (state.convoyActive ? 0.65 : 1);
       state.trafficTimer += interval * range(random, 0.75, 1.25);
     }
     state.coinTimer -= dt;
     if (state.coinTimer <= 0) {
       spawnCoinLine();
-      state.coinTimer += range(random, 1.4, 2.4);
+      state.coinTimer += range(random, 1.2, 2.0);
     }
     state.powerupTimer -= dt;
     if (state.powerupTimer <= 0) {
       spawnPowerup(pick(random, ['helm', 'nitro', 'magnet']));
-      state.powerupTimer += range(random, 8, 12);
+      state.powerupTimer += range(random, 7, 10);
     }
     state.fuelTimer -= dt;
     if (state.fuelTimer <= 0) {
@@ -361,7 +416,7 @@ export function createWorld(random) {
       item.y += state.roadSpeed * dt;
       if (item.y > FIELD.height + 40) {
         const top = scenery.reduce((min, s) => Math.min(min, s.y), 0);
-        spawnSceneryItem(item, top - item.height - range(random, 10, 60));
+        spawnSceneryItem(item, top - item.height - range(random, 8, 42));
       }
     }
 

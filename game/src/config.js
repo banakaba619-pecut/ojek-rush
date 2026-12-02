@@ -33,6 +33,7 @@ export const TRAFFIC = {
   bajaj: { width: 62, height: 88, ownSpeed: 285, score: 0 },
   bus: { width: 96, height: 224, ownSpeed: 140, score: 0 },
   truck: { width: 96, height: 196, ownSpeed: 155, score: 0 },
+  angkot: { width: 76, height: 132, ownSpeed: 230, score: 0 },
 };
 
 export const COIN = { size: 26, points: 10 };
@@ -46,8 +47,11 @@ export const POWERUP = {
 /** Seconds of play per wave ("Jam Sibuk"), and the last wave: growth stops there. */
 export const WAVE = { seconds: 25, max: 12 };
 
+/** A named rush-hour convoy (the game's "boss" moment): every 4th wave, 10 seconds of double-lane traffic. */
+export const CONVOY = { every: 4, seconds: 10, bannerSeconds: 3 };
+
 /** How many falling things can exist at once; pools are allocated once, at boot. */
-export const POOL = { traffic: 24, coins: 40, powerups: 8, particles: 160, popups: 16, scenery: 26 };
+export const POOL = { traffic: 24, coins: 40, powerups: 8, particles: 160, popups: 16, scenery: 36 };
 
 export const COMBO = { window: 4, step: 0.1, max: 3 };
 export const NEAR_MISS = { points: 25, gap: 46 };
@@ -58,21 +62,21 @@ export const PHASES = [
     name: 'SIANG',
     sky: '#7ec8f2', skyTop: '#4aa8e0', road: '#3a3f4a', roadEdge: '#f2f2f2',
     dash: '#ffd94d', shoulder: '#8a9a6b', sidewalk: '#b8b0a4', buildingA: '#e07856',
-    buildingB: '#5b8dd9', buildingC: '#e8b64c', windowLit: '#fff3c4', lampGlow: 0,
+    buildingB: '#5b8dd9', buildingC: '#e8b64c', buildingD: '#7a5fd0', windowLit: '#fff3c4', lampGlow: 0,
     panel: 'rgba(16, 20, 30, 0.92)', text: '#f4f7fa', muted: '#aab4c2', accent: '#ffb020',
   },
   {
     name: 'SENJA',
     sky: '#f2a35e', skyTop: '#c65f7e', road: '#35343f', roadEdge: '#f2e6d0',
     dash: '#ffd94d', shoulder: '#7d6b52', sidewalk: '#a89a88', buildingA: '#c96a4e',
-    buildingB: '#4e6fa8', buildingC: '#c99a3f', windowLit: '#ffd76a', lampGlow: 0.35,
+    buildingB: '#4e6fa8', buildingC: '#c99a3f', buildingD: '#6a4a9e', windowLit: '#ffd76a', lampGlow: 0.35,
     panel: 'rgba(20, 14, 26, 0.92)', text: '#fdf3e3', muted: '#c9b3a6', accent: '#ff7a3c',
   },
   {
     name: 'MALAM',
     sky: '#141c33', skyTop: '#0a0f22', road: '#262a35', roadEdge: '#cfd6e4',
     dash: '#e8c33c', shoulder: '#3d4a35', sidewalk: '#6f6a72', buildingA: '#3a3f5e',
-    buildingB: '#2c3a5e', buildingC: '#4a4030', windowLit: '#ffe27a', lampGlow: 1,
+    buildingB: '#2c3a5e', buildingC: '#4a4030', buildingD: '#4a3a6e', windowLit: '#ffe27a', lampGlow: 1,
     panel: 'rgba(8, 12, 24, 0.94)', text: '#eef2ff', muted: '#93a0bd', accent: '#38d6ff',
   },
 ];
