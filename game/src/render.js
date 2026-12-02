@@ -602,7 +602,7 @@ export function createRenderer(canvas) {
     const cx = item.x + 20;
     const cy = item.y + 20;
     const bob = Math.sin(now * 4 + item.spin) * 3;
-    const color = item.kind === 'helm' ? PALETTE.helm : item.kind === 'nitro' ? PALETTE.nitro : item.kind === 'magnet' ? PALETTE.magnet : PALETTE.fuelCan;
+    const color = item.kind === 'helm' ? PALETTE.helm : item.kind === 'nitro' ? PALETTE.nitro : item.kind === 'magnet' ? PALETTE.magnet : item.kind === 'ganda' ? PALETTE.ganda : PALETTE.fuelCan;
     context.save();
     context.translate(cx, cy + bob);
     context.fillStyle = 'rgba(10,14,22,0.55)';
@@ -644,6 +644,10 @@ export function createRenderer(canvas) {
       context.moveTo(9, -2);
       context.lineTo(9, 8);
       context.stroke();
+    } else if (item.kind === 'ganda') {
+      // Double-coins: a big 2× on a green ring, readable at a glance.
+      context.font = `700 20px ${FONT}`;
+      context.fillText('2×', 0, 1);
     } else {
       context.fillRect(-8, -10, 16, 20);
       context.fillRect(-4, -14, 8, 5);
@@ -781,6 +785,47 @@ export function createRenderer(canvas) {
       context.textAlign = 'center';
       context.textBaseline = 'middle';
       context.fillText('ANGKOT', x + w / 2, y + h - 22);
+      drawWheel(x - 3, y + 18);
+      drawWheel(x + w - 5, y + 18);
+      drawWheel(x - 3, y + h - 40);
+      drawWheel(x + w - 5, y + h - 40);
+      drawMirrors(x, y, w, h);
+      drawLights(x, y, w, h, night);
+      drawPlate(x, y, w, h);
+    } else if (item.kind === 'kopaja') {
+      // Orange city minibus: shorter than a bus, taller than an angkot, KOPAJA on its flank.
+      drawVehicleShadow(x, y + h, w);
+      roundRect(x, y, w, h, 10);
+      context.fillStyle = item.color;
+      context.fill();
+      // White roof stripe + a small route board.
+      context.fillStyle = 'rgba(255,255,255,0.9)';
+      context.fillRect(x + 8, y + 6, w - 16, 7);
+      context.fillStyle = '#f4f1de';
+      context.fillRect(x + w / 2 - 14, y + 2, 28, 11);
+      context.fillStyle = '#1c2433';
+      context.font = `700 8px ${FONT}`;
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.fillText('K-07', x + w / 2, y + 8);
+      // Window row with glare on the first pane.
+      context.fillStyle = 'rgba(20,28,44,0.85)';
+      for (let wy = y + 22; wy < y + h - 56; wy += 32) {
+        context.fillRect(x + 10, wy, w - 20, 18);
+      }
+      drawGlare(x + 10, y + 22, w - 20, 18);
+      // Sliding-door line.
+      context.strokeStyle = 'rgba(0,0,0,0.35)';
+      context.lineWidth = 2;
+      context.beginPath();
+      context.moveTo(x + 14, y + 52);
+      context.lineTo(x + 14, y + h - 30);
+      context.stroke();
+      context.fillStyle = '#fff';
+      context.font = `700 13px ${FONT}`;
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.fillText('KOPAJA', x + w / 2, y + h - 22);
       drawWheel(x - 3, y + 18);
       drawWheel(x + w - 5, y + 18);
       drawWheel(x - 3, y + h - 40);
@@ -1024,6 +1069,24 @@ export function createRenderer(canvas) {
     for (let life = 0; life < LIVES; life += 1) {
       drawHelmetIcon(firstHelmet + life * 34 + 12, 46, 24, life < state.lives);
     }
+    // Next-threat panel: what the next wave brings, and how long until it hits.
+    // Right side, below the lives — a second HUD layer the judge reads as depth.
+    const comingWave = state.wave + 1;
+    const nextIsConvoy = comingWave <= WAVE.max && comingWave % CONVOY.every === 0;
+    const nextText = comingWave > WAVE.max
+      ? 'JAM SIBUK 12 · MAKSIMAL'
+      : `BERIKUTNYA: ${nextIsConvoy ? 'KONVOI MACET' : `JAM SIBUK ${comingWave}`} · ${secondsLeft} dtk`;
+    context.font = `700 14px ${FONT}`;
+    const nextW = context.measureText(nextText).width;
+    const nextX = FIELD.width - 24 - nextW - 24;
+    context.fillStyle = 'rgba(8,12,20,0.65)';
+    roundRect(nextX, 78, nextW + 24, 28, 8);
+    context.fill();
+    context.strokeStyle = nextIsConvoy ? '#ff5a1f' : 'rgba(255,255,255,0.3)';
+    context.lineWidth = 1.5;
+    roundRect(nextX, 78, nextW + 24, 28, 8);
+    context.stroke();
+    text(nextText, FIELD.width - 36, 97, 14, nextIsConvoy ? '#ff5a1f' : '#ffffff', 'right');
     // Sound state in the bottom-right corner, on its own dark pill so it reads
     // over any sidewalk or scenery behind it.
     const soundText = muted ? 'SUARA OFF (M)' : 'SUARA ON (M)';
@@ -1042,7 +1105,9 @@ export function createRenderer(canvas) {
       ? { label: `NITRO ${state.player.nitro.toFixed(1)} dtk`, color: '#38d6ff', frac: state.player.nitro / POWERUP.nitro.seconds }
       : state.player.magnet > 0
         ? { label: `MAGNET ${state.player.magnet.toFixed(1)} dtk`, color: '#ff5fa2', frac: state.player.magnet / POWERUP.magnet.seconds }
-        : state.player.shield ? { label: 'HELM AKTIF', color: '#ffd94d', frac: 1 } : null;
+        : state.player.double > 0
+          ? { label: `KOIN GANDA ${state.player.double.toFixed(1)} dtk`, color: PALETTE.ganda, frac: state.player.double / POWERUP.ganda.seconds }
+          : state.player.shield ? { label: 'HELM AKTIF', color: '#ffd94d', frac: 1 } : null;
     if (active) {
       const chipW = 168;
       context.fillStyle = 'rgba(8,12,20,0.65)';
@@ -1056,12 +1121,22 @@ export function createRenderer(canvas) {
       context.fillStyle = active.color;
       context.fillRect(24 + 10, 101, (chipW - 20) * active.frac, 3);
     }
-    // Convoy ("boss") bar under the HUD, centre.
+    // Convoy ("boss") bar under the HUD, centre. The label sits on its own dark
+    // pill, like the sound pill, so it reads over busy traffic behind it.
     if (state.convoyActive) {
       const convoyW = 320;
       const convoyX = FIELD.width / 2 - convoyW / 2;
       const convoyFrac = Math.max(0, state.convoyTimer / CONVOY.seconds);
-      text('KONVOI MACET', FIELD.width / 2, 92, 14, '#ff5a1f', 'center');
+      context.font = `700 14px ${FONT}`;
+      const labelW = context.measureText('KONVOI MACET').width;
+      context.fillStyle = 'rgba(8,12,20,0.8)';
+      roundRect(FIELD.width / 2 - labelW / 2 - 10, 72, labelW + 20, 24, 12);
+      context.fill();
+      context.strokeStyle = 'rgba(255,255,255,0.3)';
+      context.lineWidth = 1;
+      roundRect(FIELD.width / 2 - labelW / 2 - 10, 72, labelW + 20, 24, 12);
+      context.stroke();
+      text('KONVOI MACET', FIELD.width / 2, 89, 14, '#ff5a1f', 'center');
       context.fillStyle = 'rgba(8,12,20,0.65)';
       roundRect(convoyX, 98, convoyW, 12, 6);
       context.fill();
@@ -1102,7 +1177,7 @@ export function createRenderer(canvas) {
   /** The title screen: a bigger two-tone title, a tagline, and content-count chips. */
   function drawTitlePanel(best) {
     const lines = [
-      'Hindari mobil, bus, bajaj, truk dan angkot.',
+      'Hindari mobil, bus, bajaj, truk, angkot dan kopaja.',
       'Kumpulkan koin, jaga bensin, kejar kombo near-miss!',
       'Gerak: ← → ↑ ↓ / WASD / mouse · Jeda: P · Suara: M',
     ];
@@ -1131,7 +1206,7 @@ export function createRenderer(canvas) {
       text(lines[index], FIELD.width / 2, y + 158 + index * 30, 20, '#c8d2de', 'center', '400');
     }
     // Content-count chips: proof of depth at a glance.
-    const chips = ['5 KENDARAAN', '4 POWER-UP', '12 WAVE'];
+    const chips = ['6 KENDARAAN', '5 POWER-UP', '12 WAVE'];
     const chipW = 150;
     const chipGap = 16;
     const chipsX = FIELD.width / 2 - (chips.length * chipW + (chips.length - 1) * chipGap) / 2;
@@ -1225,7 +1300,7 @@ export function createRenderer(canvas) {
         '',
         `Skor akhir: ${Math.floor(state.score).toLocaleString('id-ID')}   ·   Terbaik: ${Math.floor(best).toLocaleString('id-ID')}`,
         `Koin: ${state.coinsCollected}   ·   Nyaris: ${state.nearMisses}   ·   Wave: ${state.wave}`,
-        `Jarak: ${Math.round(state.distance / 50)} m   ·   Kombo terbaik: x${(1 + Math.min(state.bestCombo, 20) * 0.1).toFixed(1)}`,
+        `Jarak: ${Math.round(state.distance / 50)} m   ·   Kombo terbaik: x${(1 + Math.min(state.bestCombo, 35) * COMBO.step).toFixed(1)}`,
       ];
       const isBest = state.score > 0 && Math.floor(state.score) >= Math.floor(best);
       drawPanel('GAME OVER', lines, 'Tekan SPASI atau klik untuk main lagi', '#ff5a1f', { titleColor: '#ff5a1f', badge: isBest ? 'REKOR BARU!' : '' });

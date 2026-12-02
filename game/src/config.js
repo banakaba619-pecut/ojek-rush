@@ -34,6 +34,7 @@ export const TRAFFIC = {
   bus: { width: 96, height: 224, ownSpeed: 140, score: 0 },
   truck: { width: 96, height: 196, ownSpeed: 155, score: 0 },
   angkot: { width: 76, height: 132, ownSpeed: 230, score: 0 },
+  kopaja: { width: 92, height: 180, ownSpeed: 165, score: 0 },
 };
 
 export const COIN = { size: 26, points: 10 };
@@ -42,6 +43,7 @@ export const POWERUP = {
   helm: { seconds: 0, label: 'HELM!' },
   nitro: { seconds: 4, label: 'NITRO!' },
   magnet: { seconds: 6, label: 'MAGNET!' },
+  ganda: { seconds: 6, label: 'KOIN GANDA!' },
 };
 
 /** Seconds of play per wave ("Jam Sibuk"), and the last wave: growth stops there. */
@@ -53,7 +55,7 @@ export const CONVOY = { every: 4, seconds: 10, bannerSeconds: 3 };
 /** How many falling things can exist at once; pools are allocated once, at boot. */
 export const POOL = { traffic: 24, coins: 40, powerups: 8, particles: 220, popups: 16, scenery: 36, skidmarks: 24 };
 
-export const COMBO = { window: 4, step: 0.1, max: 3 };
+export const COMBO = { window: 4, step: 0.2, max: 8 };
 export const NEAR_MISS = { points: 25, gap: 46 };
 
 /** Day (waves 1-2), dusk (3-4), night (5+). The renderer lerps between them. */
@@ -91,6 +93,7 @@ export const PALETTE = {
   helm: '#ffd94d',
   nitro: '#38d6ff',
   magnet: '#ff5fa2',
+  ganda: '#7ee081',
   fuelCan: '#e5484d',
   smoke: 'rgba(180, 180, 190, 0.5)',
 };

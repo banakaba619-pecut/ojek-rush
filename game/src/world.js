@@ -1,7 +1,7 @@
 // The game's rules and state, with no drawing and no browser in it: the player's
-// ojek bike, Jakarta traffic (cars, bajaj, buses, trucks), coins, power-ups, fuel,
-// waves, near-misses, combos and scoring. step() advances one fixed step and
-// returns what happened as bit flags, so the caller can react (sound, shake)
+// ojek bike, Jakarta traffic (cars, bajaj, buses, trucks, angkot, kopaja), coins,
+// power-ups, fuel, waves, near-misses, combos and scoring. step() advances one fixed
+// step and returns what happened as bit flags, so the caller can react (sound, shake)
 // without the world knowing about screens or sound. Pools are allocated once.
 
 import {
@@ -15,6 +15,7 @@ export const KIND_BAJAJ = 'bajaj';
 export const KIND_BUS = 'bus';
 export const KIND_TRUCK = 'truck';
 export const KIND_ANGKOT = 'angkot';
+export const KIND_KOPAJA = 'kopaja';
 
 export const EVENT_HIT = 1;
 export const EVENT_COIN = 2;
@@ -30,6 +31,7 @@ const BUS_COLORS = ['#2e9e6b', '#e8e8e8', '#f2b705'];
 const TRUCK_COLORS = ['#8a6d3b', '#5b7fa6', '#b0483e'];
 const BAJAJ_COLORS = ['#ff9f1c', '#ffd23f', '#ff6b35'];
 const ANGKOT_COLORS = ['#2e9e6b', '#3a7bd5', '#e8b64c'];
+const KOPAJA_COLORS = ['#ff7a1f', '#ff8c42', '#e86a10'];
 const BILLBOARDS = ['NASI GORENG', 'WARUNG KOPI', 'OJEK RUSH', 'SATE AYAM', 'ES TEH MANIS', 'BAKSO 88', 'MONAS', 'KOPI TUBRUK', 'MIE AYAM', 'PARKIR 24 JAM', 'JAKARTA'];
 const WARUNG_TEXTS = ['SATE', 'BAKSO', 'KOPI', 'GORENGAN', 'ES TEH'];
 
@@ -45,7 +47,7 @@ function overlaps(a, b, shrink) {
 export function createWorld(random) {
   const player = {
     x: 0, y: PLAYER.startY, width: PLAYER.width, height: PLAYER.height,
-    shield: false, nitro: 0, magnet: 0, invulnerable: 0, tilt: 0,
+    shield: false, nitro: 0, magnet: 0, double: 0, invulnerable: 0, tilt: 0,
   };
   const traffic = [];
   for (let i = 0; i < POOL.traffic; i += 1) {
@@ -135,7 +137,9 @@ export function createWorld(random) {
     state.combo += 1;
     state.comboTimer = COMBO.window;
     if (state.combo > state.bestCombo) state.bestCombo = state.combo;
-    state.multiplier = Math.min(COMBO.max, 1 + Math.min(state.combo, 20) * COMBO.step);
+    // Multiplier climbs to x8 at a 35-hit streak: a good run reaches x5+,
+    // but the streak still has to be earned and kept alive.
+    state.multiplier = Math.min(COMBO.max, 1 + Math.min(state.combo, 35) * COMBO.step);
   }
 
   function roadSpeedFor(wave, nitro) {
@@ -233,9 +237,11 @@ export function createWorld(random) {
         else if (roll < 0.32) kind = KIND_BUS;
         else if (roll < 0.52) kind = KIND_TRUCK;
         else if (roll < 0.66) kind = KIND_ANGKOT;
+        else if (roll < 0.76) kind = KIND_KOPAJA;
       } else if (roll < 0.12 && state.wave >= 2) kind = KIND_ANGKOT;
-      else if (roll < 0.28) kind = KIND_BAJAJ;
-      else if (roll < 0.38) kind = state.wave >= 3 ? KIND_BUS : KIND_TRUCK;
+      else if (roll < 0.22) kind = KIND_BAJAJ;
+      else if (roll < 0.32) kind = state.wave >= 3 ? KIND_KOPAJA : KIND_TRUCK;
+      else if (roll < 0.4) kind = state.wave >= 3 ? KIND_BUS : KIND_TRUCK;
       else if (roll < 0.5) kind = KIND_TRUCK;
       const spec = TRAFFIC[kind];
       item.active = true;
@@ -257,6 +263,7 @@ export function createWorld(random) {
         : kind === KIND_BUS ? pick(random, BUS_COLORS)
         : kind === KIND_TRUCK ? pick(random, TRUCK_COLORS)
         : kind === KIND_ANGKOT ? pick(random, ANGKOT_COLORS)
+        : kind === KIND_KOPAJA ? pick(random, KOPAJA_COLORS)
         : pick(random, BAJAJ_COLORS);
       item.counted = false;
     }
@@ -293,6 +300,7 @@ export function createWorld(random) {
     player.shield = false;
     player.nitro = 0;
     player.magnet = 0;
+    player.double = 0;
     player.invulnerable = 0;
     player.tilt = 0;
     for (const item of traffic) item.active = false;
@@ -400,6 +408,7 @@ export function createWorld(random) {
     if (player.invulnerable > 0) player.invulnerable = Math.max(0, player.invulnerable - dt);
     if (player.nitro > 0) player.nitro = Math.max(0, player.nitro - dt);
     if (player.magnet > 0) player.magnet = Math.max(0, player.magnet - dt);
+    if (player.double > 0) player.double = Math.max(0, player.double - dt);
     if (state.comboTimer > 0) {
       state.comboTimer -= dt;
       if (state.comboTimer <= 0) {
@@ -447,7 +456,7 @@ export function createWorld(random) {
     }
     state.powerupTimer -= dt;
     if (state.powerupTimer <= 0) {
-      spawnPowerup(pick(random, ['helm', 'nitro', 'magnet']));
+      spawnPowerup(pick(random, ['helm', 'nitro', 'magnet', 'ganda']));
       state.powerupTimer += range(random, 7, 10);
     }
     state.fuelTimer -= dt;
@@ -571,7 +580,8 @@ export function createWorld(random) {
       state.coinsCollected += 1;
       state.fuel = Math.min(FUEL.max, state.fuel + FUEL.coin);
       bumpCombo();
-      addScore(COIN.points, coin.x, coin.y, '');
+      // KOIN GANDA doubles the coin's points (before the combo multiplier).
+      addScore(COIN.points * (player.double > 0 ? 2 : 1), coin.x, coin.y, '');
       for (let i = 0; i < 6; i += 1) {
         spawnParticle(coin.x + coin.size / 2, coin.y + coin.size / 2, range(random, -90, 90), range(random, -140, -20), 0.4, 3, '#ffd94d');
       }
@@ -599,6 +609,7 @@ export function createWorld(random) {
         if (item.kind === 'helm') player.shield = true;
         else if (item.kind === 'nitro') player.nitro = spec.seconds;
         else if (item.kind === 'magnet') player.magnet = spec.seconds;
+        else if (item.kind === 'ganda') player.double = spec.seconds;
         popup(player.x + player.width / 2, player.y - 14, spec.label, '#38d6ff');
         events |= EVENT_POWER;
       }
